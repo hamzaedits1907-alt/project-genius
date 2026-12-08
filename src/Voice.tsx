@@ -14,7 +14,8 @@ import { Ear, firstSentence, RATE, speakable, toWav } from './sound'
 const Orb = lazy(() => import('./Orb'))
 const SAYS: Record<Mode, string> = { start: 'Mikrofon açılıyor', listen: 'Dinliyorum', hear: 'Seni duyuyorum', think: 'Düşünüyorum', talk: 'Konuşuyorum' }
 
-const close = () => cut(() => patch({ talking: false }), 'voice-end')
+const end = () => patch({ talking: false, woken: false, voiceNow: null })
+const close = () => cut(end, 'voice-end')
 
 export function Voice() {
   const allowed = useIris((s) => s.settings.voiceAllowed)
@@ -51,12 +52,20 @@ function Talk() {
   const [said, setSaid] = useState('')
   const [bad, setBad] = useState('')
   const asking = useIris((s) => s.asking)
+  useEffect(() => patch({ voiceNow: { mode, heard, said: said || bad } }), [mode, heard, said, bad])
 
   useEffect(() => {
     let over = false
     let now: Mode = 'start'
     drive.mode = 'start'
-    const go = (m: Mode) => { if (!over) setMode((now = drive.mode = m)) }
+    let alone = 0
+    const go = (m: Mode) => {
+      if (over) return
+      setMode((now = drive.mode = m))
+      clearTimeout(alone)
+      // Called by its name and nothing more to say: it goes away again.
+      if (getState().woken && m === 'listen') alone = window.setTimeout(end, 9000)
+    }
     const ctx = new AudioContext({ sampleRate: RATE })
     const out = new AudioContext()
     const meter = out.createAnalyser()
@@ -177,6 +186,7 @@ function Talk() {
     })
     return () => {
       over = true
+      clearTimeout(alone)
       hush()
       cancelAnimationFrame(frame)
       mic?.getTracks().forEach((t) => t.stop())

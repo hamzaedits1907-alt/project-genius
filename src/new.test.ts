@@ -190,13 +190,14 @@ describe('voice', () => {
   })
 })
 
-it('lets the better brain teach, and the quick one do the rest', () => {
+it('lets the better brain talk, and the one with eyes look and draw', () => {
   const quick = PROVIDERS[0].models[0]
   const b = (content: Msg['content'], spoken = false) => brain('nvidia', quick, [{ role: 'user', content }], spoken)
   expect(b('Fotosentez nedir')).toBe(ULTRA)
-  expect(b('Fotosentez nedir', true)).toBe(quick)
+  expect(b('çiz', true)).toBe(ULTRA)
   expect(brain('nvidia', quick, [{ role: 'user', content: 'nedir' }, { role: 'tool', content: 'Shown in the chat.' }])).toBe(quick)
-  expect(b('spotifyı aç')).toBe(quick)
+  expect(b('spotifyı aç')).toBe(ULTRA)
+  expect(b('bana bir kedi çiz')).toBe(quick)
   expect(b([{ type: 'image_url', image_url: { url: 'data:' } }, { type: 'text', text: 'bunu anlat' }])).toBe(quick)
   expect(brain('openai', 'gpt-5', [{ role: 'user', content: 'nedir' }])).toBe('gpt-5')
 })

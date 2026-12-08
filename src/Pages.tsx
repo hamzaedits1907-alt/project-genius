@@ -8,7 +8,7 @@ import { host } from './host'
 import { OwnSettings } from './Meet'
 import { goOn, pause } from './work'
 import { forget, KIND } from './memory'
-import { getState, saveJobs, saveMemory, saveSettings, saveTasks, useIris, type Memory, type Task } from './store'
+import { getState, patch, saveJobs, saveMemory, saveSettings, saveTasks, useIris, type Memory, type Task } from './store'
 
 const newId = () => crypto.randomUUID().slice(0, 6)
 
@@ -141,7 +141,15 @@ function KeyForm() {
   )
 }
 
+/** Windows asks for the microphone once, while they are looking. */
+async function listenForName(on: boolean) {
+  if (on) try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()) } catch { return patch({ wakeBad: 'izin yok ya da mikrofon bulunamadı.' }) }
+  patch({ wakeBad: '' })
+  saveSettings({ wake: on })
+}
+
 export function SettingsPage() {
+  const wakeBad = useIris((x) => x.wakeBad)
   const s = useIris((x) => x.settings)
   const models = PROVIDERS.find((p) => p.id === s.provider)!.models
   return (
@@ -161,6 +169,11 @@ export function SettingsPage() {
       <Switch on={s.background} set={(background) => saveSettings({ background })} note="Pencereyi kapatınca saatin yanında açık kalır.">Arka planda çalışsın</Switch>
       <Switch on={s.autostart} set={(autostart) => saveSettings({ autostart })}>Bilgisayar açılınca başlasın</Switch>
       <OwnSettings />
+      <h2>Hep yanında</h2>
+      <Switch on={s.island} set={(island) => saveSettings({ island })} note="Ekranın üstündeki siyah hap. Iris'in ne yaptığını, çalan şarkıyı ve haberleri gösterir.">Üstteki ada</Switch>
+      <Switch on={s.pet} set={(pet) => saveSettings({ pet })} note="Masaüstünde gezer. Tıklayınca soru sorarsın, tutup taşıyabilir ya da fırlatabilirsin.">Masaüstü karakteri</Switch>
+      <Switch on={s.wake} set={(on) => void listenForName(on)} note="Adını Windows bu bilgisayarda dinler. Sen seslenene kadar ses hiçbir yere gitmez.">"Hey Iris" deyince uyansın</Switch>
+      {wakeBad && <p className="none" role="alert">Mikrofonu dinleyemiyorum: {wakeBad}</p>}
       <h2>Yapay zekâ</h2>
       <KeyForm />
       <label>Model<input list="models" value={s.model} onChange={(e) => saveSettings({ model: e.target.value })} /></label>

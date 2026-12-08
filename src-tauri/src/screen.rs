@@ -54,6 +54,26 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
     false.into()
 }
 
+/// The window they are in fills its whole monitor, taskbar and all: a game or a film.
+pub fn filled() -> bool {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, IsZoomed};
+    unsafe {
+        let h = GetForegroundWindow();
+        let (mut pid, mut r, mut class) = (0, RECT::default(), [0u16; 32]);
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let n = GetClassNameW(h, &mut class).max(0) as usize;
+        // The desktop fills it too, and so does what Windows shows over it.
+        let desktop = ["Progman", "WorkerW", "Shell_TrayWnd", "XamlExplorerHostIslandWindow", "Windows.UI.Core.CoreWindow"].contains(&String::from_utf16_lossy(&class[..n]).as_str());
+        if h.is_invalid() || pid == std::process::id() || desktop || IsZoomed(h).as_bool() || GetWindowRect(h, &mut r).is_err() {
+            return false;
+        }
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool()
+            && r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top && r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom
+    }
+}
+
 /// The frontmost window on a monitor that is not Iris.
 pub fn front(monitor: Rect) -> Option<(isize, [i32; 4])> {
     let mut search = Search { monitor, found: None };

@@ -18,7 +18,7 @@ export type Msg = {
 }
 
 export const PROVIDERS = [
-  { id: 'nvidia', name: 'NVIDIA', note: 'ücretsiz anahtar', url: 'https://build.nvidia.com/settings/api-keys', models: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'thinkingmachines/inkling-2-small'] },
+  { id: 'nvidia', name: 'NVIDIA', note: 'ücretsiz anahtar', url: 'https://build.nvidia.com/settings/api-keys', models: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-lightning-30b-a3b'] },
   { id: 'gemini', name: 'Google Gemini', note: 'ücretsiz kota, 18 yaş üstü', url: 'https://aistudio.google.com/apikey', models: ['gemini-flash-latest', 'gemini-flash-lite-latest'] },
   { id: 'anthropic', name: 'Anthropic Claude', note: 'ücretli', url: 'https://console.anthropic.com/settings/keys', models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'] },
   { id: 'openai', name: 'OpenAI', note: 'ücretli', url: 'https://platform.openai.com/api-keys', models: ['gpt-5'] },
@@ -26,18 +26,18 @@ export const PROVIDERS = [
 ] as const
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 
-/** Quick and clever, also free: explains, does the jobs and builds the apps. Sees no pictures. */
+/** Clever, good at Turkish, also free. Sees no pictures. */
 export const ULTRA = 'nvidia/nemotron-3-ultra-550b-a55b'
-const LESSON = /anlat|açıkla|nedir|ne demek|neden|niye|niçin|nasıl(?!s[ıi]n)(?!s\b)|ne olur|fark[ıi]|hangi|(^|\s)m[ıiuü] .+ m[ıiuü]\b|öner|tarif|yapaca|planla|ödev|özetle|karşılaştır|döngü|bölümler|(^|\s)çöz|test yap|soruluk|sınav[ıi]?ma çalış/i
 
-/** Which of NVIDIA's models answers: the big one explains and works alone, the small one, which also sees, does the rest. */
+/** Which of NVIDIA's models answers: the big one, except where something has to be seen or drawn. */
 export function brain(provider: ProviderId, model: string, msgs: Msg[], spoken = false, work: false | 'look' | 'write' = false): string {
-  if (provider !== 'nvidia' || model !== PROVIDERS[0].models[0] || spoken) return model
+  if (provider !== 'nvidia' || model !== PROVIDERS[0].models[0]) return model
   if (forModel(msgs, provider).some((m) => imagesOf(m as Msg).length)) return model
-  // The picture is there already; the sentence that goes with it must not take another half minute.
+  if (spoken || work) return ULTRA
+  // The picture is there already; the sentence that goes with it must not take long.
   if (msgs.at(-1)?.role === 'tool' && textOf(msgs.at(-1)!).startsWith('Shown')) return model
   const asked = msgs.findLast((m) => m.role === 'user' && !m.hidden)
-  return work || (asked && (asked.wake || (LESSON.test(textOf(asked)) && !/(^|\s)çiz|3d|araştır|kaydet|haber ver|takip/i.test(textOf(asked))))) ? ULTRA : model
+  return asked && !asked.wake && /(^|\s)çiz|3d|araştır|kaydet|haber ver|takip/i.test(textOf(asked)) ? model : ULTRA
 }
 
 export const textOf = (m: Msg): string =>
@@ -102,10 +102,16 @@ const busy = (e: string) => /HTTP (404|408|429|5\d\d)|timeout|timed out|error se
 
 /** One model answer. A busy model is replaced by the provider's next one, if nothing has been said yet. */
 export async function ask(r: Request): Promise<Msg> {
-  const queue = [r.model, ...PROVIDERS.find((p) => p.id === r.provider)!.models.filter((m) => m !== r.model)]
+  // The others of NVIDIA cannot see.
+  const seeing = r.provider === 'nvidia' && forModel(r.messages, r.provider, undefined, r.whole).some((m) => imagesOf(m as Msg).length)
+  const queue = [r.model, ...(seeing ? [] : PROVIDERS.find((p) => p.id === r.provider)!.models.filter((m) => m !== r.model)), r.model]
   for (let i = 0; ; i++) {
     const msg: Msg = { role: 'assistant', content: null }
     let failed: unknown
+    let late = false
+    let alive = false
+    // A model that has not begun by now is asleep or crowded: the next one is quicker. The last one gets all the time it needs.
+    const patience = i + 1 < queue.length && !r.whole ? setTimeout(() => { if (!alive) { late = true; void host.cancel(r.id) } }, 12_000) : undefined
     try {
       const body: Record<string, unknown> = {
         model: queue[i],
@@ -116,6 +122,7 @@ export async function ask(r: Request): Promise<Msg> {
       if (r.provider === 'nvidia' || r.provider === 'anthropic') body.max_tokens = r.long ? 16384 : 8192
       if (r.quick && r.provider === 'nvidia') body.chat_template_kwargs = { enable_thinking: false }
       await host.aiStream(r.id, r.provider, body, (json) => {
+        alive = true
         try {
           applyChunk(msg, json)
           r.onUpdate(msg)
@@ -128,7 +135,9 @@ export async function ask(r: Request): Promise<Msg> {
       return msg
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e)
-      if (msg.content || i + 1 >= queue.length || !busy(text)) throw Object.assign(new Error(text), { partial: msg.content })
+      if (msg.content || i + 1 >= queue.length || !(late || busy(text))) throw Object.assign(new Error(text), { partial: msg.content })
+    } finally {
+      clearTimeout(patience)
     }
   }
 }

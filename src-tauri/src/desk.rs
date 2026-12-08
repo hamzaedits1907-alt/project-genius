@@ -118,7 +118,7 @@ pub async fn find_files(app: AppHandle, words: String) -> Res<Vec<String>> {
 #[tauri::command]
 pub fn user_busy() -> bool {
     use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_APP};
-    unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s != QUNS_ACCEPTS_NOTIFICATIONS && s != QUNS_APP)
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s != QUNS_ACCEPTS_NOTIFICATIONS && s != QUNS_APP) || crate::screen::filled()
 }
 
 fn own_dir(app: &AppHandle) -> Res<PathBuf> {

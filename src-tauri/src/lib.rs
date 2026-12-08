@@ -1,12 +1,14 @@
 mod browser;
 mod desk;
 mod files;
+mod float;
 mod google;
 mod mail;
 mod phone;
 mod programs;
 mod screen;
 mod voice;
+mod wake;
 mod web;
 
 use base64::Engine;
@@ -187,7 +189,7 @@ fn open_url(url: String) -> Res<()> {
 // ---------------------------------------------------------------- screen
 
 fn own_windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    ["main", "quick"].iter().filter_map(|l| app.get_webview_window(l)).collect()
+    ["main", "quick", "island", "pet"].iter().filter_map(|l| app.get_webview_window(l)).collect()
 }
 
 #[tauri::command]
@@ -352,11 +354,18 @@ fn stay(app: AppHandle, iris: State<'_, Iris>, background: bool, autostart: bool
 
 #[tauri::command]
 fn notify(app: AppHandle, title: String, body: String) -> Res<()> {
+    if float::note(&app, &title, &body) {
+        return Ok(());
+    }
     use tauri_plugin_notification::NotificationExt;
     app.notification().builder().title(title).body(body).show().map_err(err)
 }
 
 pub fn run() {
+    // "Hey Iris" must be able to answer aloud before anything was clicked.
+    let mut args = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+    args.push_str(" --autoplay-policy=no-user-gesture-required");
+    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args.trim());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             bring(app)
@@ -367,8 +376,10 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Iris::default())
         .manage(mail::Open::default())
+        .manage(float::Floats::default())
         .setup(|app| {
             files::restore_workspace(app.handle());
+            float::start(app.handle().clone());
             // Started by Windows: stay in the tray.
             if !std::env::args().any(|a| a == "--hidden") {
                 bring(app.handle());
@@ -393,6 +404,7 @@ pub fn run() {
             WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("index.html#quick".into()))
                 .title("Iris")
                 .inner_size(640.0, 320.0)
+                .focused(false)
                 .decorations(false)
                 .always_on_top(true)
                 .skip_taskbar(true)
@@ -431,7 +443,7 @@ pub fn run() {
         .register_uri_scheme_protocol("irisapp", |ctx, req| files::mini_app(ctx.app_handle(), req.uri().path()))
         .invoke_handler(tauri::generate_handler![
             has_key, set_key, cancel, ai_stream, web_search, web_read, open_url, look, draw, take_drawings, clear_screen,
-            show_main, hide_quick, stay, notify, desk::open_app, desk::media_key, desk::find_files, desk::open_file, desk::make_image, desk::user_busy, desk::save_document, programs::program_list, programs::program_read, programs::program_do, phone::phone_send, phone::phone_answers, browser::browser_open, browser::browser_read, browser::browser_do, browser::browser_search, browser::browser_send, browser::browser_shot, browser::browser_show, browser::browser_clear, voice::voice_hear, voice::voice_say, files::load, files::save, files::remove, files::pick_workspace, files::workspace,
+            show_main, hide_quick, float::floats, float::float_solid, float::float_alive, float::float_move, float::music_cover, float::show_quick, wake::wake, stay, notify, desk::open_app, desk::media_key, desk::find_files, desk::open_file, desk::make_image, desk::user_busy, desk::save_document, programs::program_list, programs::program_read, programs::program_do, phone::phone_send, phone::phone_answers, browser::browser_open, browser::browser_read, browser::browser_do, browser::browser_search, browser::browser_send, browser::browser_shot, browser::browser_show, browser::browser_clear, voice::voice_hear, voice::voice_say, files::load, files::save, files::remove, files::pick_workspace, files::workspace,
             files::ws_list, files::ws_read, files::ws_write, files::ws_run,
             google::google_status, google::google_setup, google::google_connect, google::google_calendar, mail::mail_account, mail::mail_connect,
             mail::mail_disconnect, mail::mail_folders, mail::mail_list, mail::mail_read, mail::mail_flag, mail::mail_move, mail::mail_save_file, mail::mail_send

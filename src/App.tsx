@@ -1,4 +1,4 @@
-import { emitTo, listen } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
 import { Activity, Brain, CalendarDays, Download, Hammer, ListChecks, Mail, Pencil, Pin, PinOff, Plus, Settings, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { send } from './agent'
@@ -17,6 +17,8 @@ import { FirstRun, MemoryPage, PlanPage, SettingsPage } from './Pages'
 import { tick } from './jobs'
 import { busy as working, resume } from './work'
 import { Shutter } from './Shutter'
+import { Floats } from './Floats'
+import { tellPhone } from './phone'
 import { deleteChat, editChat, getState, init, isWork, MAIN, openChat, patch, saveSettings, saveTasks, useIris, type Chat, type View } from './store'
 import { Voice } from './Voice'
 import { Workshop } from './Workshop'
@@ -95,12 +97,18 @@ function Sidebar() {
   )
 }
 
+/** In a game or a film nothing pops up; what has its time goes to the phone, if there is one. */
+async function urge(text: string) {
+  if (await host.userBusy().catch(() => false)) tellPhone(text)
+  await host.notify('Iris', text).catch(() => {})
+}
+
 function remind() {
   const { tasks } = getState()
   const now = tasks.filter((t) => !t.done && !t.notified && t.due && new Date(t.due) <= new Date())
   if (!now.length) return
   saveTasks(tasks.map((t) => (now.includes(t) ? { ...t, notified: true } : t)))
-  for (const t of now) void host.notify('Iris', t.title).catch(() => {})
+  for (const t of now) void urge(t.title)
 }
 
 const AHEAD = 10 * 60_000
@@ -113,14 +121,14 @@ async function remindEvents() {
     const key = `${e.id} ${e.start}`
     if (e.task || e.allDay || told.has(key) || e.start < stamp(now)) continue
     told.add(key)
-    void host.notify('Iris', `${e.start.slice(11)} ${e.title}`).catch(() => {})
+    void urge(`${e.start.slice(11)} ${e.title}`)
   }
 }
 
 /** The quick bar asks; this window does the work and reports back. */
 async function answerQuick(text: string) {
-  if (getState().running[MAIN]) return void emitTo('quick', 'quick-answer', { text: 'Bir saniye, hâlâ bir önceki işteyim.', done: true })
-  const tell = (text: string, done: boolean) => void emitTo('quick', 'quick-answer', { text, done })
+  if (getState().running[MAIN]) return void emit('quick-answer', { text: 'Bir saniye, hâlâ bir önceki işteyim.', done: true })
+  const tell = (text: string, done: boolean) => void emit('quick-answer', { text, done })
   const id = await send(MAIN, text, [], { onText: (t) => tell(plain(t), false) })
   const s = getState()
   const said = s.messages[id]?.findLast((m) => m.role === 'assistant')
@@ -186,6 +194,7 @@ export function App() {
       {workshop && view === 'chat' && <Workshop />}
       {side && <Side />}
       {talking && <Voice />}
+      <Floats />
       <Shutter name={name} />
     </div>
   )

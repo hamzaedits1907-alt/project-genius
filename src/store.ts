@@ -19,7 +19,7 @@ export type News = { text: string; work?: string; watch?: string }
 export type Rule = 'allow' | 'ask' | 'block'
 /** How Iris behaves on its own. */
 export type Own = { quietFrom: string; quietTo: string; perDay: number; hush: string[]; rules: { browser: Rule; mail: Rule; calendar: Rule; documents: Rule; programs?: Rule }; programs?: Record<string, 'allow'>; phone: string; phoneYes: boolean; habitAt: number; /** Notes things about the person by itself. */ learns: boolean; learned: number; forgot?: string[]; wishes: string; sites: Record<string, 'allow' | 'block'>; mailWatch: boolean; met: boolean; nick: string; look: 'kor' | 'altin' | 'gul' | 'buz'; rail: boolean; pulse: number; pulsePrint: string }
-export type Settings = Own & { name: string; provider: ProviderId; model: string; screen: 'ask' | 'always' | 'off'; style: string; ready: boolean; mail: Account; calendar: Account; calendarView: 'day' | 'week' | 'month'; background: boolean; autostart: boolean; toldHidden: boolean; proactive: boolean; unread: number; own: string; voice: string; voiceAllowed: boolean }
+export type Settings = Own & { name: string; provider: ProviderId; model: string; screen: 'ask' | 'always' | 'off'; style: string; ready: boolean; mail: Account; calendar: Account; calendarView: 'day' | 'week' | 'month'; background: boolean; autostart: boolean; toldHidden: boolean; proactive: boolean; unread: number; own: string; voice: string; voiceAllowed: boolean; /** The island at the top, the little one on the desktop, and listening for its name. */ island: boolean; pet: boolean; wake: boolean }
 export type Ask = { title: string; detail?: string; code?: string; removed?: string; added?: string; yes: string; allow?: 'filesAllowed' | 'mailAllowed'; image?: string; /** Offers to open Iris's browser. */ browser?: boolean; /** A third button, and what it does besides yes. */ always?: string; onAlways?: () => void }
 export type Asking = Ask & { answer: (yes: boolean, always?: boolean) => void }
 export type View = 'chat' | 'mail' | 'calendar' | 'memory' | 'plan' | 'settings'
@@ -51,6 +51,11 @@ export type State = {
   tasks: Task[]
   jobs: Job[]
   talking: boolean
+  /** It was called by its name: the talk ends by itself. */
+  woken: boolean
+  voiceNow: { mode: string; heard: string; said: string } | null
+  /** Why it cannot listen for its name. */
+  wakeBad: string
   events: Event[]
   calendarVersion: number
   settings: Settings
@@ -60,8 +65,8 @@ export type State = {
 }
 
 let state: State = {
-  loaded: false, view: 'chat', chats: [], current: 'main', messages: {}, running: {}, errors: {}, asking: null, asks: {}, pending: {}, works: [], watches: [], news: [], browsing: null, draft: '', filesAllowed: false, mailAllowed: false, memory: [], tasks: [], jobs: [], talking: false, events: [], calendarVersion: 0,
-  settings: { quietFrom: '22:30', quietTo: '08:00', perDay: 3, hush: [], rules: { browser: 'ask', mail: 'ask', calendar: 'allow', documents: 'allow' }, wishes: '', sites: {}, mailWatch: false, met: false, nick: '', look: 'kor', rail: true, pulse: 0, pulsePrint: '', phone: '', phoneYes: false, habitAt: 0, learns: true, learned: 0, name: '', provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', screen: 'ask', style: '', ready: false, mail: 'iris', calendar: 'iris', calendarView: 'week', background: true, autostart: true, toldHidden: false, proactive: true, unread: 0, own: '', voice: 'Kore', voiceAllowed: false },
+  loaded: false, view: 'chat', chats: [], current: 'main', messages: {}, running: {}, errors: {}, asking: null, asks: {}, pending: {}, works: [], watches: [], news: [], browsing: null, draft: '', filesAllowed: false, mailAllowed: false, memory: [], tasks: [], jobs: [], talking: false, woken: false, voiceNow: null, wakeBad: '', events: [], calendarVersion: 0,
+  settings: { quietFrom: '22:30', quietTo: '08:00', perDay: 3, hush: [], rules: { browser: 'ask', mail: 'ask', calendar: 'allow', documents: 'allow' }, wishes: '', sites: {}, mailWatch: false, met: false, nick: '', look: 'kor', rail: true, pulse: 0, pulsePrint: '', phone: '', phoneYes: false, habitAt: 0, learns: true, learned: 0, name: '', provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', screen: 'ask', style: '', ready: false, mail: 'iris', calendar: 'iris', calendarView: 'week', background: true, autostart: true, toldHidden: false, proactive: true, unread: 0, own: '', voice: 'Kore', voiceAllowed: false, island: true, pet: true, wake: false },
   workspace: null, workshopOpen: false, wsVersion: 0,
 }
 const listeners = new Set<() => void>()

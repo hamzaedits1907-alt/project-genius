@@ -1,16 +1,13 @@
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/onest'
-import 'katex/dist/katex.min.css'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
-import { Overlay } from './Overlay'
-import { Quick } from './Quick'
 import './style.css'
-import './suite.css'
 import './motion.css'
-import './dot.css'
-import './visuals/ui.css'
 
+// Each window loads only what it shows: the small ones stay small.
 const page = location.hash.slice(1)
 document.documentElement.dataset.page = page || 'app'
-createRoot(document.getElementById('root')!).render(page === 'overlay' ? <Overlay /> : page === 'quick' ? <Quick /> : <App />)
+const root = createRoot(document.getElementById('root')!)
+if (page === 'pet') void import('./Little').then(({ Little }) => root.render(<Little />))
+else if (page === 'island') void import('./Island').then(({ Island }) => root.render(<Island />))
+else void import('./full').then(({ full }) => root.render(full(page)))
