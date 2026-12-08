@@ -3,7 +3,7 @@
 Windows, web ve telefon için kişisel asistan. Şu an alfa: hesap açılır, sıra gelince kapı açılır.
 
 - İndir: [Iris-setup.exe](https://github.com/hamzaedits1907-alt/project-genius/releases/latest/download/Iris-setup.exe)
-- Web: https://iris-asistan.netlify.app
+- Web: https://hey-iris.netlify.app
 
 ## Geliştirme
 

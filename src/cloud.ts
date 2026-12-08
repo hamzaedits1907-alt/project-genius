@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 const URL_ = 'https://mkfcqdpuujnkikiwibgo.supabase.co'
 // Public by design: it says which project this is, and opens nothing by itself.
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1rZmNxZHB1dWpua2lraXdpYmdvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MTEwMzYsImV4cCI6MjEwNzk4NzAzNn0.HOAp-vZSeLd5x6OoIUEyKCikZazWPn9qC2W15Tttlvo'
-export const SITE = 'https://iris-asistan.netlify.app'
+export const SITE = 'https://hey-iris.netlify.app'
 
 type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email: string } }
 export type Access = { state: 'in' | 'waiting' | 'blocked' | 'closed'; admin: boolean; message: string; wish: string; shared: boolean; daily: number; used: number; minVersion: string; pc: boolean; devices: { id: string; kind: string; label: string; seen: string }[] | null; news: { id: string; title: string; body: string }[]; answers: { id: number; body: string; answer: string }[] }
