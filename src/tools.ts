@@ -1,10 +1,10 @@
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import { ask, textOf } from './ai'
+import { ULTRA, ask, textOf } from './ai'
 import { search, browse } from './browser'
 import { program } from './programs'
 import { deleteEvent, eventsBetween, problem, saveEvent, type Repeat } from './events'
-import { host, type Box, type Mark, type Thing } from './host'
+import { host, onWeb, type Box, type Mark, type Thing } from './host'
 import { approve as approveBy, getState, isWork, MAIN, patch, saveJobs, saveMemory, saveTasks, saveWatches, type Ask, type Job, type Watch } from './store'
 import { ARTIST, artRequest, readArt } from './visuals/artist'
 import { faults } from './visuals/Drawing'
@@ -43,6 +43,8 @@ const part = p(
   ['shape', 'position', 'color'],
 )
 
+/** What only works on their computer. */
+const PC = /^(look_at_screen|draw_on_screen|open|find_files|media|browser|program|search_mail|read_mail|send_mail|list_files|read_file|edit_file|write_file|run_command)$/
 /** Where Iris is talking. Fewer tools in each place means fewer wrong ones chosen. `alone`: nobody is there to agree to anything. */
 export type Place = 'main' | 'chat' | 'workshop' | 'alone' | 'work'
 const ONLY: Partial<Record<Place, RegExp>> = {
@@ -67,7 +69,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: 'draw',
-    description: 'Draw a picture in the chat. An illustrator who knows nothing of the conversation draws it, so describe it completely.',
+    description: 'Draw a picture in the chat: a diagram that explains, or anything they want drawn (a cat, a car). An illustrator who knows nothing of the conversation draws it, so describe it completely.',
     parameters: p({ title: str('short title'), describe: str('What is to be seen: every thing, where it is (left, right, in front of, inside), which is bigger, what moves which way, and the words to write on it. In their language.'), change: { type: 'boolean', description: 'true to change the drawing before this one; then describe only the change' }, ready: { ...pick(...Object.keys(SCENES)), description: 'if it is exactly one of these' } }, ['title', 'describe']),
   },
   { name: 'geometry', description: `Construct an exact geometric figure. ${HELP}`, parameters: p({ title: str('title'), steps: list({ type: 'string' }) }) },
@@ -110,8 +112,8 @@ const TOOLS: Tool[] = [
   { name: 'send_mail', description: 'Send an e-mail. The person sees it and has to agree first, so write it completely.', parameters: p({ to: str('address'), subject: str('subject'), text: str('the whole text, in their name'), reply_to: str('message id from read_mail, if this is an answer') }, ['to', 'subject', 'text']) },
   { name: 'web_search', description: 'Search the web.', parameters: p({ query: str('search words') }) },
   { name: 'read_page', description: 'Read a web page as text.', parameters: p({ url: str('https address') }) },
-  { name: 'make_image', description: 'Make a picture: a photo or art. Not for diagrams or anything with writing in it.', parameters: p({ prompt: str('detailed, in English') }) },
-  { name: 'make_app', description: 'Build a small working app into the chat, with buttons, sliders, charts, games, instruments. A builder who knows nothing of the conversation builds it, so describe it completely. Takes up to a minute.', parameters: p({ title: str('short title, in their language'), describe: str('What it is for and what they want to do with it; what can be changed and what that changes; formulas, rules, real values; what is worth keeping. Not the layout, colours or sizes: the builder is a better designer. In their language.'), change: str('to change an app made before: its id in brackets; then describe only the change') }, ['title', 'describe']) },
+  { name: 'make_image', description: 'Make a picture: a photo or a painting. Not for diagrams or anything with writing in it.', parameters: p({ prompt: str('detailed, in English') }) },
+  { name: 'make_app', description: 'Build a small working app into the chat, with buttons, sliders, charts, games, instruments. A builder who knows nothing of the conversation builds it, so describe it completely. Takes one or two minutes.', parameters: p({ title: str('short title, in their language'), describe: str('What it is for and what they want to do with it; what can be changed and what that changes; formulas, rules, real values; what is worth keeping. Not the layout, colours or sizes: the builder is a better designer. In their language.'), change: str('to change an app made before: its id in brackets; then describe only the change') }, ['title', 'describe']) },
   { name: 'calculate', description: 'Work out a sum exactly.', parameters: p({ expression: str('like 1499*0.85 or sqrt(2)^3; functions sin cos tan (radians) ln log sqrt exp fact') }) },
   { name: 'weather', description: 'Weather now and for a week.', parameters: p({ place: str('town') }) },
   { name: 'currency', description: 'Convert money with the rate of the European Central Bank.', parameters: p({ amount: num, from: str('TRY'), to: str('EUR') }) },
@@ -148,7 +150,7 @@ const TOOLS: Tool[] = [
 ]
 
 export const toolSpecs = (place: Place, workspace: string | null) =>
-  TOOLS.filter((t) => (t.workshop ? place === 'workshop' && workspace : t.main ? place === 'main' : t.work ? place === 'work' : true) && (ONLY[place]?.test(t.name) ?? true)).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }))
+  TOOLS.filter((t) => (t.workshop ? place === 'workshop' && workspace : t.main ? place === 'main' : t.work ? place === 'work' : true) && (ONLY[place]?.test(t.name) ?? true) && !(onWeb && PC.test(t.name))).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }))
 
 const DENIED = 'The person said no. Do not try again; carry on without it or ask what they prefer.'
 const newId = () => crypto.randomUUID().slice(0, 6)
@@ -211,7 +213,7 @@ async function drawing(requestId: string, what: string, before?: string): Promis
   let wrong = ''
   // A second try is worth it, a third never was.
   for (let i = 0; i < 2; i++) {
-    const said = textOf(await ask({ id: requestId, provider, model, quick: true, system: ARTIST, messages: wrong ? [{ ...messages[0], content: `${messages[0].content}\n\nA first try failed: ${wrong} Do better.` }] : messages, tools: [], onUpdate: () => {} }))
+    const said = textOf(await ask({ id: requestId, provider, model: provider === 'nvidia' ? ULTRA : model, quick: true, system: ARTIST, messages: wrong ? [{ ...messages[0], content: `${messages[0].content}\n\nA first try failed: ${wrong} Do better.` }] : messages, tools: [], onUpdate: () => {} }))
     try {
       wrong = faults(readArt(said))
       if (!wrong || i) return said.match(/<svg[\s\S]*/i)![0].slice(0, 28_000)
@@ -326,7 +328,11 @@ export async function runTool(requestId: string, name: string, a: Args, chatId =
     case 'make_image': {
       const id = `image-${crypto.randomUUID()}`
       if (!(await mayGoOut(requestId, String(a.prompt)))) return say(DENIED)
-      await host.save(id, await host.makeImage(String(a.prompt ?? '')))
+      try { await host.save(id, await host.makeImage(String(a.prompt ?? ''))) } catch (e) {
+        const why = String(e instanceof Error ? e.message : e)
+        if (/cancel|refused/.test(why)) throw e
+        return say(`Failed: the picture service is not there (${why}). Use draw instead.`)
+      }
       return say(`Shown in the chat. [${id}]`)
     }
     case 'make_app': {

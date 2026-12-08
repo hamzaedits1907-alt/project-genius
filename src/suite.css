@@ -1,9 +1,11 @@
 /* Mail and calendar */
+@media (min-width: 701px) {
 .app.compact { grid-template-columns: 64px minmax(0, 1fr) auto; }
 .compact .sidebar { padding: 16px 8px; }
 .compact .sidebar span:not(.tools), .compact .find, .compact .chats, .compact .nav b { display: none; }
 .compact .sidebar > button, .compact .nav button { padding: 0; justify-content: center; }
 .compact .nav { margin-top: auto; }
+}
 
 .suite { height: 100%; display: grid; grid-template: 64px minmax(0, 1fr) / 224px minmax(0, 1fr); position: relative; }
 .suite.bare { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
@@ -167,7 +169,7 @@
 
 @media (max-width: 960px) {
   .suite { grid-template-columns: 64px minmax(0, 1fr); }
-  .suite-top h1, .mini, .account, .suite-side nav span, .suite-side nav b { display: none; }
+  .suite-top h1, .suite .mini, .account, .suite-side nav span, .suite-side nav b { display: none; }
   .bare .suite-top h1 { display: block; }
   .suite-side { padding: 8px; }
   .create { font-size: 0; gap: 0; padding: 0 13px; min-height: 48px; }

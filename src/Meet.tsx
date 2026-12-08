@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Title } from './Chat'
 import { cut } from './cut'
 import { drive } from './drive'
-import { host } from './host'
+import { host, onWeb } from './host'
 import { newTopic } from './phone'
 import { goOn } from './work'
 import { getState, MAIN, saveSettings, setMessages, useIris, type Own, type Rule } from './store'
@@ -40,7 +40,7 @@ function Rules() {
   const rules = useIris((s) => s.settings.rules)
   return (
     <div className="rules">
-      {RULES.map(([k, name, note, may]) => (
+      {RULES.filter(([k]) => !onWeb || k === 'calendar' || k === 'documents').map(([k, name, note, may]) => (
         <div key={k} role="radiogroup" aria-label={name}><span><strong>{name}</strong><small>{note}</small></span><div className="seg">{may.map((r) => <button type="button" key={r} role="radio" aria-checked={(rules[k] ?? 'ask') === r} onClick={() => saveSettings({ rules: { ...rules, [k]: r } })}>{WORDS[r]}</button>)}</div></div>
       ))}
     </div>
@@ -123,8 +123,8 @@ export function OwnSettings() {
       <Look />
       <Often />
       <Quiet />
-      <label className="switch"><input type="checkbox" checked={s.mailWatch} onChange={(e) => saveSettings({ mailWatch: e.target.checked })} /><span>Postama da göz kulak olsun<small>Okunmamış mektupların başlığı ve ilk satırları seçtiğin yapay zekâya gider.</small></span></label>
-      <Phone />
+      {!onWeb && <><label className="switch"><input type="checkbox" checked={s.mailWatch} onChange={(e) => saveSettings({ mailWatch: e.target.checked })} /><span>Postama da göz kulak olsun<small>Okunmamış mektupların başlığı ve ilk satırları seçtiğin yapay zekâya gider.</small></span></label>
+      <Phone /></>}
       <h2>Neyi sormadan yapsın?</h2>
       <Rules />
       <label>Kuralların<textarea rows={3} value={s.wishes} onChange={(e) => saveSettings({ wishes: e.target.value })} placeholder="Mesela: okul saatlerinde yazma, fiyatları hep lira olarak ver" /></label>
@@ -138,7 +138,7 @@ export function OwnSettings() {
         <input name="site" placeholder="Girmesini istemediğin site" aria-label="Girmesini istemediğin site" /><button>Yasakla</button>
       </form>
       {s.hush.length > 0 && <div className="field"><span>Yazmamasını istediğin şeyler</span><ul className="rows">{s.hush.map((h) => <li key={h}><span>{h}</span><button type="button" className="quiet" onClick={() => saveSettings({ hush: s.hush.filter((x) => x !== h) })}>Yine yazabilir</button></li>)}</ul></div>}
-      <div className="row"><button type="button" onClick={() => host.browserClear().then(() => setNote('Bütün sitelerden çıkıldı.'), () => setNote('Olmadı. Tarayıcı bir işte kullanılıyor olabilir.'))}>Iris'in tarayıcısını temizle</button><button type="button" onClick={() => cut(() => saveSettings({ met: false }))}>Yeniden tanış</button><small>{note}</small></div>
+      <div className="row">{!onWeb && <button type="button" onClick={() => host.browserClear().then(() => setNote('Bütün sitelerden çıkıldı.'), () => setNote('Olmadı. Tarayıcı bir işte kullanılıyor olabilir.'))}>Iris'in tarayıcısını temizle</button>}<button type="button" onClick={() => cut(() => saveSettings({ met: false }))}>Yeniden tanış</button><small>{note}</small></div>
     </>
   )
 }

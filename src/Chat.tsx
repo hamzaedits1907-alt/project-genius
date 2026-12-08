@@ -9,7 +9,7 @@ import { Review } from './School'
 import { WorkCard, WorkHead } from './Dot'
 import { Meet } from './Meet'
 import { tellWork } from './work'
-import { host } from './host'
+import { host, onWeb } from './host'
 import { editChat, getState, isWork, MAIN, openChat, patch, saveSettings, useIris, type State } from './store'
 import { Drawing } from './visuals/Drawing'
 import { GeometryFigure } from './visuals/Figure'
@@ -148,7 +148,8 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
   const work = isWork(id)
   const area = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
-  useEffect(() => area.current?.focus(), [id])
+  // On a phone the keyboard would cover half of it.
+  useEffect(() => { if (matchMedia('(hover: hover)').matches) area.current?.focus() }, [id])
   useEffect(() => {
     if (!draft) return
     setText((t) => (t.trim() ? `${draft}\n${t}` : draft))
@@ -200,9 +201,9 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
       <div className="row">
         <input ref={file} type="file" accept={PICKABLE} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
         <button type="button" className="icon" hidden={work} aria-label="Dosya ekle" title="Fotoğraf, PDF ya da yazı ekle" onClick={() => file.current!.click()}><Paperclip size={18} strokeWidth={1.75} /></button>
-        <button type="button" className="icon" aria-label="Atölye" title="Atölye: dosyalar ve kod" aria-pressed={workshop} hidden={id === MAIN || work} onClick={() => { patch({ workshopOpen: !workshop }); if (id) editChat(id, { workshop: !workshop }) }}><Hammer size={18} strokeWidth={1.75} /></button>
+        <button type="button" className="icon" aria-label="Atölye" title="Atölye: dosyalar ve kod" aria-pressed={workshop} hidden={id === MAIN || work || onWeb} onClick={() => { patch({ workshopOpen: !workshop }); if (id) editChat(id, { workshop: !workshop }) }}><Hammer size={18} strokeWidth={1.75} /></button>
         <span className="grow" />
-        <button type="button" className="icon" hidden={work} aria-label="Sesli konuş" title="Sesli konuş" onClick={() => cut(async () => { await openChat(MAIN); patch({ talking: true }) }, 'voice')}><Mic size={18} strokeWidth={1.75} /></button>
+        <button type="button" className="icon" hidden={work || onWeb} aria-label="Sesli konuş" title="Sesli konuş" onClick={() => cut(async () => { await openChat(MAIN); patch({ talking: true }) }, 'voice')}><Mic size={18} strokeWidth={1.75} /></button>
         {busy && !work && !text.trim() ? <button type="button" className="go" aria-label="Durdur" onClick={() => stop(id!)}><Square size={14} fill="currentColor" /></button> : <button className="go" aria-label="Gönder" disabled={!text.trim() && !pics.length && !files.length}><ArrowUp size={20} strokeWidth={2.25} /></button>}
       </div>
     </form>
@@ -210,7 +211,7 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
 }
 
 const IDEAS = ['Bana oynayabileceğim küçük bir oyun yap', 'Dört zamanlı motoru 3D göster', 'Üslü sayılardan beni test et']
-const START = ['Her sabah 8’de bana günümü anlat', 'Yarınki sınavımdan sonra nasıl geçti diye sor', 'Ekranıma bak, ne yapmam gerektiğini göster']
+const START = ['Her sabah 8’de bana günümü anlat', 'Yarınki sınavımdan sonra nasıl geçti diye sor', onWeb ? 'Bana oynayabileceğim küçük bir oyun yap' : 'Ekranıma bak, ne yapmam gerektiğini göster']
 const NONE: Msg[] = []
 
 const WORKING: Record<string, string> = { web_search: 'Arıyorum', read_page: 'Okuyorum', look_at_screen: 'Ekranına bakıyorum', search_mail: 'Postana bakıyorum', browser: 'Tarayıcıdayım', program: 'Programdayım', make_app: 'Uygulamanı kuruyorum, bir dakika sürebilir', save_document: 'Belgeyi kaydediyorum', plan: 'Planlıyorum', run_command: 'Çalıştırıyorum' }

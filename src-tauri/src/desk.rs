@@ -169,17 +169,34 @@ pub fn open_file(app: AppHandle, path: String) -> Res<()> {
 #[tauri::command]
 pub async fn make_image(prompt: String) -> Res<String> {
     let key = key("nvidia").ok_or("no-key")?;
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(err)?;
-    let resp = client.post("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell").bearer_auth(&key).json(&json!({ "prompt": prompt })).send().await.map_err(err)?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status().as_u16()));
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(45)).build().map_err(err)?;
+    // Models come and go at NVIDIA: the next one when one is not there.
+    let mut why = String::new();
+    for model in ["black-forest-labs/flux.2-klein-4b", "black-forest-labs/flux.1-schnell", "black-forest-labs/flux.3-image-klein", "black-forest-labs/flux.1-dev", "stabilityai/stable-diffusion-3-medium"] {
+        let resp = match client.post(format!("https://ai.api.nvidia.com/v1/genai/{model}")).bearer_auth(&key).json(&json!({ "prompt": prompt, "width": 1024, "height": 1024, "steps": 4 })).send().await {
+            Ok(r) => r,
+            Err(e) => { why = err(e); continue }
+        };
+        let status = resp.status();
+        if !status.is_success() {
+            why = format!("HTTP {}", status.as_u16());
+            #[cfg(debug_assertions)]
+            eprintln!("image {model}: {why}");
+            // A wrong key or too many requests are the same everywhere.
+            if matches!(status.as_u16(), 401 | 402 | 429) { break }
+            continue;
+        }
+        let v: Value = match resp.json().await { Ok(v) => v, Err(e) => { why = err(e); continue } };
+        let a = &v["artifacts"][0];
+        if a["finishReason"] == "CONTENT_FILTERED" {
+            return Err("the picture service refused this request".into());
+        }
+        match a["base64"].as_str() {
+            Some(b) if !b.is_empty() => return Ok(format!("data:image/jpeg;base64,{b}")),
+            _ => why = "no picture came back".into(),
+        }
     }
-    let v: Value = resp.json().await.map_err(err)?;
-    let a = &v["artifacts"][0];
-    if a["finishReason"] == "CONTENT_FILTERED" {
-        return Err("the picture service refused this request".into());
-    }
-    Ok(format!("data:image/jpeg;base64,{}", a["base64"].as_str().ok_or("no picture came back")?))
+    Err(why)
 }
 
 #[cfg(test)]

@@ -1,0 +1,88 @@
+/* the door */
+.door { height: 100%; overflow-y: auto; }
+.door .welcome-text { padding: 48px 0; gap: 20px; max-width: 520px; }
+.door h1 { font-size: clamp(44px, 7vw, 72px); }
+.door form.form { display: grid; gap: 14px; margin: 0; padding: 0; width: 100%; max-width: 420px; }
+.door input { font-size: 16px; padding: 14px 16px; background: rgb(26 26 28 / 0.9); }
+.door .add { display: flex; gap: 8px; }
+.door .add button { flex: none; }
+.door .code { letter-spacing: 0.12em; font-family: var(--mono); }
+.door-note { color: var(--red); }
+.door-note.ok { color: var(--green); }
+.door-more { margin-left: -16px; }
+.door small { color: var(--muted); max-width: 44ch; }
+.door-who { color: var(--muted); font-size: 14px; }
+.door-wait { height: 100%; display: grid; place-items: center; }
+
+/* what stands over everything */
+.update { position: fixed; z-index: 40; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 18px; background: var(--text); color: var(--ground); border-radius: 16px; box-shadow: 0 18px 50px rgb(0 0 0 / 0.5); animation: update-in 0.5s var(--ease); font-weight: 500; }
+.update .quiet { color: #55524c; }
+.update .quiet:hover { color: var(--ground); background: none; }
+@keyframes update-in { from { translate: 0 80px; opacity: 0; } }
+.newsbar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 24px; background: var(--accent); color: var(--on-accent); position: sticky; top: 0; z-index: 5; }
+.newsbar p { flex: 1; display: flex; gap: 4px 12px; flex-wrap: wrap; white-space: pre-wrap; overflow-wrap: anywhere; }
+.newsbar .icon { color: var(--on-accent); }
+main:has(> .newsbar) { display: flex; flex-direction: column; }
+main:has(> .newsbar) > :not(.newsbar) { flex: 1; min-height: 0; height: auto; }
+main:has(> .newsbar) > .page { flex: none; }
+.danger { color: var(--red); }
+.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.links button { display: flex; align-items: center; gap: 8px; background: var(--raised); }
+.links button svg { color: var(--muted); }
+.links [aria-pressed='true'] svg { color: var(--green); }
+
+/* an app, not a page: only what is meant to be read can be marked */
+.sidebar, .nav, button, .suite-top, .rail, h1, label, summary, .island, kbd, .chips { user-select: none; }
+img, a, svg { -webkit-user-drag: none; }
+input, textarea, .prose, .me, pre, code { user-select: text; }
+.menu { position: fixed; z-index: 60; min-width: 170px; padding: 6px; background: var(--lift); border-radius: 14px; box-shadow: 0 16px 44px rgb(0 0 0 / 0.55); display: grid; animation: menu-in 0.16s var(--ease); transform-origin: top left; }
+.menu button { background: none; text-align: left; padding: 8px 12px; border-radius: 9px; }
+.menu button:hover, .menu button:focus-visible { background: #36363b; }
+@keyframes menu-in { from { opacity: 0; scale: 0.95; } }
+
+/* phone */
+.menu-open, .menu-shade { display: none; }
+@media (max-width: 700px) {
+  html, body, #root { height: 100dvh; overscroll-behavior: none; }
+  body { -webkit-tap-highlight-color: transparent; }
+  .app, .app.compact { grid-template-columns: minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
+  .menu-open { display: grid; place-items: center; position: fixed; z-index: 26; left: 8px; top: calc(8px + env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; border-radius: 14px; background: rgb(26 26 28 / 0.92); }
+  .sidebar { position: fixed; z-index: 25; inset: 0 auto 0 0; width: min(300px, 84vw); padding: calc(60px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); translate: -102% 0; visibility: hidden; transition: translate 0.34s var(--ease), visibility 0s 0.34s; overscroll-behavior: contain; }
+  [data-menu] > .sidebar { translate: 0 0; visibility: visible; transition: translate 0.34s var(--ease); box-shadow: 24px 0 60px rgb(0 0 0 / 0.5); }
+  .menu-shade { display: block; position: fixed; inset: 0; z-index: 24; background: rgb(0 0 0 / 0.55); opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+  [data-menu] > .menu-shade { opacity: 1; pointer-events: auto; }
+  .sidebar span:not(.tools), .sidebar .find, .sidebar .nav b { display: initial; }
+  .sidebar .chats { display: block; }
+  .sidebar > button, .sidebar .nav button { padding: 10px 12px; justify-content: flex-start; min-height: 44px; }
+  .sidebar .nav { margin-top: 0; }
+  .sidebar .tools { display: none; }
+  .chats li, .chats .title { height: 44px; }
+  main { grid-column: 1; }
+  main > :is(.page, .school, .you) { padding-top: 64px; }
+  .app .suite { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .app .suite-top { padding: 8px 8px 8px 60px; gap: 6px; flex-wrap: wrap; min-height: 60px; }
+  .app .suite-top > button { padding: 8px 12px; }
+  .app .suite-top .period { order: 5; width: 100%; font-size: 18px; margin-left: -44px; }
+  .app .suite-top select.view { width: 92px; }
+  .app .suite-side { position: fixed; z-index: 5; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); padding: 0; }
+  .app .suite-main { grid-column: 1; margin: 0; }
+  .thread { width: calc(100% - 32px); padding-top: 72px; }
+  .composer { width: calc(100% - 20px); margin-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  input, textarea, select, .composer textarea { font-size: 16px; }
+  .me { max-width: 88%; }
+  .rail { width: min(340px, 90vw); padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: env(safe-area-inset-bottom); }
+  .rail-open { top: calc(8px + env(safe-area-inset-top)) !important; right: 8px !important; min-height: 44px; }
+  .app:has(> .rail-open) .scroll { margin-top: 0; }
+  .welcome { min-height: 0; }
+  .welcome-mark { right: -330px; opacity: 0.5; top: 34%; }
+  .welcome-text { width: auto; margin: 0 20px; gap: 18px; }
+  .welcome h1, .door h1 { font-size: 46px; }
+  .page { padding-left: 20px; padding-right: 20px; }
+  .page .add { flex-wrap: wrap; }
+  .page .add > input:first-child { flex: 1 1 100%; }
+  .newsbar { padding: 8px 8px 8px 64px; }
+  .update { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .mini.full { inset: 0; border-radius: 0; }
+  .error { grid-template-columns: 1fr; }
+}
+

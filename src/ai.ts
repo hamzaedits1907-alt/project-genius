@@ -105,6 +105,17 @@ export function applyChunk(msg: Msg, json: string): void {
   }
 }
 
+/** Models sometimes write <draw title="..."> into their answer instead of calling the tool. Then nothing would be seen. Only what merely shows something. */
+export function takeWritten(msg: Msg, tools: { function: { name: string } }[]): void {
+  if (msg.tool_calls?.length || typeof msg.content !== 'string') return
+  const m = msg.content.match(/<(draw|make_app|make_image|simulate)\s+((?:[\w-]+\s*=\s*"[^"]*"\s*)+)\/?>/)
+  if (!m || !tools.some((t) => t.function.name === m[1]) || (msg.content.slice(0, m.index).match(/```/g)?.length ?? 0) % 2) return
+  const args = Object.fromEntries([...m[2].matchAll(/([\w-]+)\s*=\s*"([^"]*)"/g)].map((x) => [x[1], x[2].replace(/&quot;/g, '"').replace(/&amp;/g, '&')]).filter(([k]) => k !== 'ready' && k !== 'change'))
+  msg.tool_calls = [{ id: crypto.randomUUID(), type: 'function', function: { name: m[1], arguments: JSON.stringify(args) } }]
+  // What comes after speaks of something that is not there yet; it is said again once it is.
+  msg.content = msg.content.slice(0, m.index).trim() || null
+}
+
 type Request = { /** A job: all of it is sent. */ whole?: boolean; /** Answer at once, without long thinking. */ quick?: boolean; /** The answer may be very long. */ long?: boolean; id: string; provider: ProviderId; model: string; system: string; messages: Msg[]; tools: unknown[]; onUpdate: (m: Msg) => void }
 
 const busy = (e: string) => /HTTP (404|408|429|5\d\d)|timeout|timed out|error sending|high demand|overloaded/i.test(e)
@@ -140,6 +151,7 @@ export async function ask(r: Request): Promise<Msg> {
         }
       })
       if (failed) throw failed
+      if (r.tools.length) takeWritten(msg, r.tools as { function: { name: string } }[])
       if (!msg.content && !msg.tool_calls?.length) throw new Error('timeout: empty answer')
       return msg
     } catch (e) {

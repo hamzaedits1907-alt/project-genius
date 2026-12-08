@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { addDays, day, deleteEvent, eventsBetween, lanes, saveEvent, stamp, weekStart, type Event, type Repeat, type Shown } from './events'
 import { clean, GoogleConnect, SourceSwitch } from './Connect'
-import { host } from './host'
+import { host, onWeb } from './host'
 import { getState, patch, saveSettings, useIris } from './store'
 
 const HOUR = 48
@@ -231,7 +231,7 @@ export function CalendarPage() {
         )}
         <span className="grow" />
         {ok && <select className="view" aria-label="Görünüm" value={view} onChange={(e) => saveSettings({ calendarView: e.target.value as View })}><option value="day">Gün</option><option value="week">Hafta</option><option value="month">Ay</option></select>}
-        <SourceSwitch which="calendar" />
+        {!onWeb && <SourceSwitch which="calendar" />}
       </header>
       {!ok ? (
         <GoogleConnect onDone={() => setAgain((n) => n + 1)} />

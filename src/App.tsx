@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event'
-import { Activity, CalendarDays, GraduationCap, Download, Hammer, ListChecks, Mail, Pencil, Pin, PinOff, Plus, Settings, Trash2, UserRound } from 'lucide-react'
+import { Activity, CalendarDays, GraduationCap, Download, Hammer, ListChecks, Mail, Menu, Pencil, Pin, PinOff, Plus, Settings, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { textOf } from './ai'
 import { learnSoon } from './memory'
@@ -10,11 +10,15 @@ import { CalendarPage } from './Calendar'
 import { Rail } from './Dot'
 import { cut } from './cut'
 import { ChatView } from './Chat'
-import { host, inApp } from './host'
+import { NewsBar } from './Account'
+import { gated, host, inApp, leads, onWeb, whenSaved } from './host'
+import { stop } from './agent'
+import { keepInStep, touched } from './sync'
+import { UpdateBar } from './Update'
 import { MailPage } from './Mail'
 import { FirstRun, MemoryPage, PlanPage, SettingsPage } from './Pages'
 import { tick } from './jobs'
-import { busy as working, resume } from './work'
+import { busy as working, pump, resume } from './work'
 import { Shutter } from './Shutter'
 import { Floats } from './Floats'
 import { Film } from './Film'
@@ -87,11 +91,11 @@ function Sidebar() {
     <nav className="sidebar" aria-label="Ana menü">
       <button className="brand" aria-label={unread + asks ? `${nick}, ${unread + asks} yeni` : nick} aria-current={main} onClick={() => cut(() => openChat(MAIN))}><Aperture size={28} busy={busy} /><span>{nick}</span>{unread + asks > 0 && <b>{unread + asks}</b>}</button>
       <button className="new" aria-label="Yeni konuşma" title="Yeni konuşma" onClick={() => cut(() => openChat(null))}><Plus size={18} /><span>Yeni konuşma</span></button>
-      <button aria-label="Atölye" title="Atölye: dosyalar ve kod" onClick={() => cut(() => openChat(null).then(() => patch({ workshopOpen: true })))}><Hammer size={18} strokeWidth={1.75} /><span>Atölye</span></button>
+      {!onWeb && <button aria-label="Atölye" title="Atölye: dosyalar ve kod" onClick={() => cut(() => openChat(null).then(() => patch({ workshopOpen: true })))}><Hammer size={18} strokeWidth={1.75} /><span>Atölye</span></button>}
       <input className="find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Ara" aria-label="Konuşmalarda ara" />
       <ul className="chats">{shown.map((c) => <ChatRow key={c.id} c={c} />)}</ul>
       <div className="nav">
-        {nav('mail', 'Posta', <Mail size={18} strokeWidth={1.75} />)}
+        {!onWeb && nav('mail', 'Posta', <Mail size={18} strokeWidth={1.75} />)}
         {nav('calendar', 'Takvim', <CalendarDays size={18} strokeWidth={1.75} />)}
         {nav('plan', 'Plan', <ListChecks size={18} strokeWidth={1.75} />, due)}
         {nav('school', 'Okul', <GraduationCap size={18} strokeWidth={1.75} />, cards)}
@@ -130,6 +134,14 @@ async function remindEvents() {
   }
 }
 
+/** Another device changed something. */
+function heard(name: string) {
+  if (name !== 'works' || !leads()) return
+  // Stopped from the phone.
+  for (const w of getState().works) if (w.state === 'stopped' && getState().running[w.id]) stop(w.id)
+  pump()
+}
+
 const WIDE = matchMedia('(min-width: 1100px)')
 
 /** The panel beside Iris, or the button that opens it. */
@@ -160,8 +172,10 @@ export function App() {
   const workshop = useIris((s) => s.workshopOpen)
   const [broken, setBroken] = useState('')
   useEffect(() => {
-    void init().then(resume).then(() => learnSoon(MAIN)).catch((e) => setBroken(String(e)))
-    const t = setInterval(() => { if (!getState().loaded) return; remind(); void remindEvents(); void tick() }, 15_000)
+    let end = () => {}
+    if (gated) whenSaved(touched)
+    void init().then(() => { if (gated) end = keepInStep(heard) }).then(resume).then(() => learnSoon(MAIN)).catch((e) => setBroken(String(e)))
+    const t = setInterval(() => { if (!getState().loaded) return; remind(); void remindEvents(); if (leads()) void tick() }, 15_000)
     const hid = inApp ? listen('hidden', () => {
       if (getState().settings.toldHidden) return
       saveSettings({ toldHidden: true })
@@ -169,12 +183,16 @@ export function App() {
     }) : null
     const focus = () => { const s = getState(); if (s.settings.unread && s.current === MAIN && s.view === 'chat') saveSettings({ unread: 0 }) }
     addEventListener('focus', focus)
-    return () => { clearInterval(t); void hid?.then((f) => f()); removeEventListener('focus', focus) }
+    return () => { end(); clearInterval(t); void hid?.then((f) => f()); removeEventListener('focus', focus) }
   }, [])
   const background = useIris((s) => s.settings.background)
   const autostart = useIris((s) => s.settings.autostart && s.settings.ready)
   useEffect(() => { if (loaded) void host.stay(background, autostart).catch((e) => console.error('stay', e)) }, [loaded, background, autostart])
   const talking = useIris((s) => s.talking)
+  // On a phone the menu lies over everything and goes away once something was chosen.
+  const [menu, setMenu] = useState(false)
+  const current = useIris((s) => s.current)
+  useEffect(() => setMenu(false), [view, current])
   const film = useIris((s) => s.film)
   const name = useIris((s) => s.settings.name)
   const look = useIris((s) => s.settings.look)
@@ -183,14 +201,17 @@ export function App() {
   if (!loaded) return null
   if (!ready) return <FirstRun />
   return (
-    <div className={view === 'mail' || view === 'calendar' ? 'app compact' : 'app'} data-look={look}>
+    <div className={view === 'mail' || view === 'calendar' ? 'app compact' : 'app'} data-look={look} data-menu={menu || undefined}>
+      <button className="menu-open" aria-label={menu ? 'Menüyü kapat' : 'Menü'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X size={22} /> : <Menu size={22} />}</button>
+      <div className="menu-shade" onClick={() => setMenu(false)} />
       <Sidebar />
-      <main>{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'school' ? <SchoolPage /> : view === 'you' ? <YouPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
+      <main>{gated && <NewsBar />}{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'school' ? <SchoolPage /> : view === 'you' ? <YouPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
       {workshop && view === 'chat' && <Workshop />}
       {side && <Side />}
       {talking && <Voice />}
       {film && <Film kind={film} />}
-      <Floats />
+      {!onWeb && <Floats />}
+      {inApp && <UpdateBar />}
       <Shutter name={name} />
     </div>
   )

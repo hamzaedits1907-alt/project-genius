@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Iris: kişisel asistanın</title>
-    <meta name="description" content="Iris ekranını görür, üstüne çizerek anlatır, seni hatırlar ve işini yapar. Windows için kişisel asistan." />
+    <meta name="description" content="Iris ekranını görür, üstüne çizerek anlatır, seni hatırlar ve işini yapar. Windows, web ve telefon için kişisel asistan." />
     <link rel="icon" href="icon.svg" />
     <link rel="stylesheet" href="style.css" />
     <script src="site.js" defer></script>
@@ -12,7 +12,7 @@
   <body>
     <header class="top">
       <a class="brand" href="#"><img src="logo.svg" alt="" width="30" height="30" />Iris</a>
-      <nav aria-label="Menü"><a href="#gosterir">Gösterir</a><a href="#yapar">Yapar</a><a href="#sorular">Sorular</a></nav>
+      <nav aria-label="Menü"><a href="#gosterir">Gösterir</a><a href="#yapar">Yapar</a><a href="#sorular">Sorular</a><a href="/app/">Giriş yap</a></nav>
     </header>
     <main>
       <section class="hero">
@@ -23,7 +23,8 @@
         <div class="hero-text">
           <h1>Anlatmaz. Gösterir.</h1>
           <p>Iris ekranına bakar, takıldığın yeri üstüne çizerek gösterir. Seni tanır, hatırlar ve gerektiğinde işi kendisi yapar.</p>
-          <p class="soon">Windows için hazırlanıyor</p>
+          <p class="get"><a class="main" href="https://github.com/hamzaedits1907-alt/project-genius/releases/latest/download/Iris-setup.exe">Windows için indir</a><a href="/app/">Web'de aç</a></p>
+          <p class="alpha">Alfa sürümü: hesabını aç, sıran gelince kapı açılır. Davet kodun varsa hemen girersin.</p>
         </div>
       </section>
 
@@ -67,9 +68,11 @@
       <section class="qa" id="sorular">
         <h2>Sorular</h2>
         <details><summary>Ekranımı sürekli izliyor mu?</summary><p>Hayır. Sen isteyince bakar ve başlangıçta her seferinde izin ister. Görüntü, cevabı üretmesi için seçtiğin yapay zekâ sağlayıcısına gider.</p></details>
-        <details><summary>Verilerim nerede?</summary><p>Konuşmaların, hafızan ve planın bilgisayarında durur. Cevap için gereken kısmı seçtiğin sağlayıcıya gönderilir.</p></details>
+        <details><summary>Verilerim nerede?</summary><p>Bilgisayarında durur. Web ve telefonda da aynı Iris olsun diye konuşmaların, hafızan ve planın hesabında da saklanır; anahtarların ve dosyaların gitmez. Cevap için gereken kısım yapay zekâ sağlayıcısına gönderilir.</p></details>
         <details><summary>Ücretli mi?</summary><p>Iris'i kullanmak için bir yapay zekâ anahtarı gerekir. NVIDIA'nın ücretsiz anahtarıyla başlayabilirsin; sınırlarını NVIDIA belirler.</p></details>
-        <details><summary>Ne zaman çıkıyor?</summary><p>Şu an geliştiriliyor. Hazır olduğunda indirme düğmesi burada olacak.</p></details>
+        <details><summary>Neden bekliyorum?</summary><p>Iris daha alfa sürümünde. Herkesi birden almak yerine azar azar alıyoruz, hesabın açılınca girersin.</p></details>
+        <details><summary>Windows kurarken uyarıyor, neden?</summary><p>Iris yeni ve daha imzasız, Windows tanımadığı programlarda bunu gösterir. “Ek bilgi”ye, sonra “Yine de çalıştır”a basarsan kurulur.</p></details>
+        <details><summary>Telefonda nasıl kullanırım?</summary><p>Telefonunda “Web'de aç”a bas, giriş yap, sonra tarayıcının menüsünden “Ana ekrana ekle” de. Uygulama gibi açılır.</p></details>
       </section>
     </main>
     <footer><img src="logo.svg" alt="" width="56" height="56" /><p>Iris</p></footer>

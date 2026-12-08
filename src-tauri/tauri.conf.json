@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Iris",
-  "version": "0.1.0",
+  "version": "0.8.0",
   "identifier": "app.iris.assistant",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,13 +12,23 @@
   "app": {
     "windows": [{ "label": "main", "title": "Iris", "width": 1240, "height": 820, "minWidth": 760, "minHeight": 560, "center": true, "visible": false, "focus": false, "dragDropEnabled": false, "theme": "Dark", "backgroundColor": "#0d0d0e" }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-src http://irisapp.localhost; object-src 'none'; base-uri 'self'; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://mkfcqdpuujnkikiwibgo.supabase.co; frame-src http://irisapp.localhost; object-src 'none'; base-uri 'self'; form-action 'none'"
     }
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
+    "publisher": "Iris",
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "shortDescription": "Kişisel asistanın"
+    "shortDescription": "Kişisel asistanın",
+    "windows": { "nsis": { "languages": ["Turkish", "English"], "displayLanguageSelector": false, "installMode": "currentUser" } }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU3NDVFRUY0ODM1NThEOTUKUldTVmpWV0Q5TzVGNS84dytZcDZLekxZWHlacUdyaDQ0d25LN2JTajZZand2aWE2ZHVkRmRXa2sK",
+      "endpoints": ["https://github.com/hamzaedits1907-alt/project-genius/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

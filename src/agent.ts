@@ -23,6 +23,9 @@ function heard(id: string): string[] {
 }
 
 export function friendly(e: string): string {
+  if (e.includes('used-up')) return 'Bugünkü ücretsiz hakkın bitti, yarın yenilenir. Kendi anahtarını eklersen sınır kalkar: Ayarlar, Yapay zekâ.'
+  if (e.includes('all-used')) return 'Iris bugün çok yoğundu ve ortak hakkın tamamı bitti. Kendi anahtarınla devam edebilirsin.'
+  if (/locked|signed-out/.test(e)) return 'Hesabınla bağlantı koptu. Ayarlardan çıkıp yeniden giriş yap.'
   if (e.includes('no-key')) return 'Bu sağlayıcı için anahtar yok. Ayarlardan ekleyebilirsin.'
   if (/HTTP 40[13]/.test(e)) return 'Sağlayıcı anahtarı kabul etmedi. Ayarlardan kontrol et.'
   if (/HTTP 429|quota/i.test(e)) return 'Sağlayıcının kotası doldu. Biraz bekle ya da ayarlardan başka bir sağlayıcı seç.'

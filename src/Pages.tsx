@@ -4,7 +4,11 @@ import { PROVIDERS, type ProviderId } from './ai'
 import { Aperture } from './Aperture'
 import { Title } from './Chat'
 import { cut } from './cut'
-import { host } from './host'
+import { AccountSettings } from './Account'
+import { useCloud } from './cloud'
+import { gated, host, inApp, onWeb } from './host'
+import { Links } from './Links'
+import { UpdateCheck } from './Update'
 import { OwnSettings } from './Meet'
 import { goOn, pause } from './work'
 import { finishTask } from './life'
@@ -122,7 +126,7 @@ export function KeyField({ id }: { id: ProviderId | 'tavily' }) {
           <button type="button" disabled={!value.trim()} onClick={() => void save(value)}>Kaydet</button>
           {has && <button type="button" onClick={() => void save('')}>Sil</button>}
         </div>
-        <small>{note || 'Windows Kimlik Bilgisi Yöneticisi’nde saklanır.'} <a href={provider.url} onClick={(e) => { e.preventDefault(); void host.openUrl(provider.url) }}>Anahtar al</a></small>
+        <small>{note || onWeb ? 'Sadece bu tarayıcıda saklanır.' : 'Windows Kimlik Bilgisi Yöneticisi’nde saklanır.'} <a href={provider.url} onClick={(e) => { e.preventDefault(); void host.openUrl(provider.url) }}>Anahtar al</a></small>
       </div>
   )
 }
@@ -150,6 +154,9 @@ async function listenForName(on: boolean) {
 
 export function SettingsPage() {
   const wakeBad = useIris((x) => x.wakeBad)
+  const shared = useCloud((c) => gated && c.access?.shared)
+  const daily = useCloud((c) => c.access?.daily)
+  const used = useCloud((c) => c.access?.used)
   const s = useIris((x) => x.settings)
   const models = PROVIDERS.find((p) => p.id === s.provider)!.models
   return (
@@ -157,31 +164,34 @@ export function SettingsPage() {
       <h1>Ayarlar</h1>
       <label>Adın<input value={s.name} onChange={(e) => saveSettings({ name: e.target.value })} /></label>
       <label>Iris sana nasıl davransın?<textarea rows={3} value={s.style} onChange={(e) => saveSettings({ style: e.target.value })} placeholder="Mesela: kısa konuş, şaka yap, yanlış yaparsam söyle" /></label>
-      <label>Ekranına bakması
+      {gated && <AccountSettings />}
+      {!onWeb && <label>Ekranına bakması
         <select value={s.screen} onChange={(e) => saveSettings({ screen: e.target.value as typeof s.screen })}>
           <option value="ask">Her seferinde sorsun</option>
           <option value="always">Sormadan bakabilsin</option>
           <option value="off">Hiç bakmasın</option>
         </select>
-      </label>
+      </label>}
       <h2>Asistanlık</h2>
       <Switch on={s.proactive} set={(on) => (on ? goOn() : pause())} note="Kapalıyken arka plandaki işler, takipler ve kendi mesajları durur.">Kendi başına çalışsın ve yazsın</Switch>
-      <Switch on={s.background} set={(background) => saveSettings({ background })} note="Pencereyi kapatınca saatin yanında açık kalır.">Arka planda çalışsın</Switch>
-      <Switch on={s.autostart} set={(autostart) => saveSettings({ autostart })}>Bilgisayar açılınca başlasın</Switch>
+      {!onWeb && <><Switch on={s.background} set={(background) => saveSettings({ background })} note="Pencereyi kapatınca saatin yanında açık kalır.">Arka planda çalışsın</Switch>
+      <Switch on={s.autostart} set={(autostart) => saveSettings({ autostart })}>Bilgisayar açılınca başlasın</Switch></>}
       <OwnSettings />
+      {!onWeb && <><Links />
       <h2>Hep yanında</h2>
       <Switch on={s.island} set={(island) => saveSettings({ island })} note="Ekranın üstündeki siyah hap. Iris'in ne yaptığını, çalan şarkıyı ve haberleri gösterir.">Üstteki ada</Switch>
       <Switch on={s.pet} set={(pet) => saveSettings({ pet })} note="Masaüstünde gezer. Tıklayınca ekrandaki soruyu çözer, yol gösterir, seçtiğin yazıyı açıklar. Üstüne dosya bırakabilirsin.">Masaüstü karakteri</Switch>
       <Switch on={s.wake} set={(on) => void listenForName(on)} note="Adını Windows bu bilgisayarda dinler. Sen seslenene kadar ses hiçbir yere gitmez.">"Hey Iris" deyince uyansın</Switch>
-      {wakeBad && <p className="none" role="alert">Mikrofonu dinleyemiyorum: {wakeBad}</p>}
+      {wakeBad && <p className="none" role="alert">Mikrofonu dinleyemiyorum: {wakeBad}</p>}</>}
       <h2>Yapay zekâ</h2>
+      {shared && <p className="lead">Anahtarın yoksa da olur: günde {daily} adımlık ücretsiz hakkın var, bugün {used} tanesini kullandın. Kendi anahtarınla sınır kalkar.</p>}
       <KeyForm />
       <label>Model<input list="models" value={s.model} onChange={(e) => saveSettings({ model: e.target.value })} /></label>
       <datalist id="models">{models.map((m) => <option key={m} value={m} />)}</datalist>
       <h2>İnternette arama</h2>
       <p className="lead">Anahtarsız da arar. Ama çok arayınca ücretsiz arama bir süre kapanıyor. Tavily'nin ücretsiz anahtarı bunu çözer; aramaların Tavily'ye gider.</p>
       <KeyField id="tavily" />
-      <h2>Ses</h2>
+      {!onWeb && <><h2>Ses</h2>
       <p className="lead">Sesi Google Gemini yapar, düşünmeyi yukarıda seçtiğin yapay zekâ. Konuşurken sesin Google'a gider. Google bunu 18 yaş altına izin vermiyor.</p>
       <KeyField id="gemini" />
       <label>Iris'in sesi
@@ -193,7 +203,8 @@ export function SettingsPage() {
       <dl className="keys">
         <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Boşluk</kbd></dt><dd>Hızlı sor</dd>
         <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>X</kbd></dt><dd>Ekrandaki çizimi sil</dd>
-      </dl>
+      </dl></>}
+      {inApp && <><h2>Sürüm</h2><UpdateCheck /></>}
     </section>
   )
 }
@@ -202,6 +213,7 @@ export function FirstRun() {
   const s = useIris((x) => x.settings)
   const [name, setName] = useState(s.name)
   const [ready, setReady] = useState<boolean | null>(null)
+  const shared = useCloud((c) => gated && !!c.access?.shared)
   useEffect(() => {
     const check = () => void host.hasKey(s.provider).then(setReady, () => setReady(false))
     check()
@@ -214,8 +226,8 @@ export function FirstRun() {
       <form className="welcome-text form" onSubmit={(e) => { e.preventDefault(); cut(() => saveSettings({ name: name.trim(), ready: true })) }}>
         <Title text="Ben Iris. Sana ne diyeyim?" />
         <input className="big" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Adın" aria-label="Adın" />
-        {ready === false && <KeyForm />}
-        <button className="primary large" disabled={!name.trim() || !ready}>Başlayalım</button>
+        {ready === false && !shared && <KeyForm />}
+        <button className="primary large" disabled={!name.trim() || !(ready || shared)}>Başlayalım</button>
       </form>
     </div>
   )

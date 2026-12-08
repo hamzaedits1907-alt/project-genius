@@ -12,6 +12,8 @@ Work like this:
 Canvas: viewBox="0 0 800 480", on near-black #0a0a0b (do not draw a background unless the place matters: sky, ground, water). Keep 30 units free at every edge. Fill the canvas: the main things are large.
 
 Everything else: simple clean shapes with rounded joins. Colours: #ff5b2e orange, #ffb02e yellow, #7db4ff blue, #4fb377 green, #e5484d red, #a06bd6 violet, #f3f1ec white, #8b94a1 grey. Fill solid shapes, give them a darker side for depth, use linearGradient or low opacity for beams, shadows and fields.
+Animals, people, characters, vehicles, when somebody just wants them drawn: a charming flat illustration like a good sticker. The subject fills 380 of the 480 units in height, in the middle. One body colour (never black or near-black, the board is black), a darker shade of it for what lies behind, a lighter one for belly and face. Build from a few large overlapping filled <path> and <ellipse> in this order: tail and far limbs, body, near limbs, head, ears, face. Every part overlaps its neighbour by at least 20 units, so nothing floats and no head hangs in the air; both halves are symmetric around one x. Curves with C and Q, no straight sticks for legs: limbs are rounded shapes at least 40 wide. Eyes large, with a white glint. Behind it one big soft circle in a muted colour, below it a flat ellipse as shadow. No words.
+
 Arrows: <path d="M100 100L200 100" stroke="#f3f1ec" stroke-width="4" marker-end="url(#arrow)"/>. The marker exists already.
 
 Words: every important thing gets ONE <text x y> with a short name in the person's language, at the middle of the thing it names. Give no font size. The words are moved to a free place and joined to their thing with a thin line for you. No title, no paragraphs, no legend. Formulas as <text>$E=mc^2$</text>.
@@ -26,7 +28,7 @@ ${before}
 
 Change it, keep everything else exactly as it is: ` : 'Draw: '}${what}
 
-Write the words in ${language}. These things are ready-made and look much better than what you could draw: ${Object.keys(SYMBOLS).join(', ')}. If the drawing contains one of them, you MUST place it with <use href="#name" x="" y="" width="" height=""/> (x and y its top left corner, square, its picture fills the box) and not draw it yourself. Draw yourself only what is not in the list, big and simple. Make the main things 120 to 220 units large. Outdoors, draw the ground and stand things on it: the bottom of the box is where they stand.`
+Write the words in ${language}. These things are ready-made and look much better than what you could draw: ${Object.keys(SYMBOLS).join(', ')}. If the drawing contains one of them, you MUST place it with <use href="#name" x="" y="" width="" height=""/> (x and y its top left corner, square, its picture fills the box) and not draw it yourself. Draw yourself only what is not in the list, big and simple. In a diagram make the main things 120 to 220 units large. Outdoors, draw the ground and stand things on it: the bottom of the box is where they stand.`
 
 export type Word = { x: number; y: number; text: string }
 export type Art = { svg: string; words: Word[]; box: [number, number, number, number] }

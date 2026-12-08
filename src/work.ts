@@ -3,7 +3,7 @@ import { send, steer, stop } from './agent'
 import { ask, textOf, type Msg } from './ai'
 import { leaveBrowser } from './browser'
 import { leavePrograms } from './programs'
-import { host } from './host'
+import { host, leads } from './host'
 import { getState, loadMessages, MAIN, patch, say, saveSettings, saveWorks, setMessages, type Work } from './store'
 
 const AT_ONCE = 3
@@ -28,7 +28,8 @@ export function startWork(title: string, goal: string): Work {
 /** Starts what is waiting, as far as there is room. */
 export function pump() {
   const { works, settings } = getState()
-  if (!settings.proactive) return
+  // The Iris on their computer does it, as soon as it hears of it.
+  if (!settings.proactive || !leads()) return
   let free = AT_ONCE - works.filter((w) => w.state === 'running' || w.state === 'waiting').length
   for (const w of [...works].reverse()) if (w.state === 'queued' && free-- > 0) void run(w.id)
 }
@@ -123,7 +124,8 @@ export function stopWork(id: string) {
 export function tellWork(id: string, text: string) {
   const w = workOf(id)
   if (!w) return
-  if (getState().running[id]) steer(id, text)
+  if (!leads()) edit(id, { goal: `${w.goal}\n\n${text}`, ...(busy(w) ? {} : { state: 'queued' as const, ended: undefined }) })
+  else if (getState().running[id]) steer(id, text)
   else if (busy(w)) edit(id, { goal: `${w.goal}\n\n${text}` })
   else void run(id, text)
 }
@@ -152,6 +154,7 @@ export function deleteWork(id: string) {
 
 /** After a start: what was under way goes on. Three times at most, or a job that crashes Iris would do so for ever. */
 export function resume() {
+  if (!leads()) return
   saveWorks(
     getState().works.map((w): Work => {
       if (w.state !== 'running' && w.state !== 'waiting') return w

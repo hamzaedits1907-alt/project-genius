@@ -1,6 +1,6 @@
 // Small apps that Iris builds into the conversation. A model writes them; they run in a box that reaches nothing.
 import { ask, textOf, ULTRA, type Msg } from '../ai'
-import { host, inApp } from '../host'
+import { host, inApp, onWeb } from '../host'
 import { getState } from '../store'
 import shell from './shell.html?raw'
 
@@ -41,6 +41,8 @@ export function readApp(said: string): string {
   return h
 }
 
+/** An empty page with loose rules of its own: on the web Iris's own rules let nothing of this run. */
+export const BOX = `${import.meta.env.BASE_URL}mini.html`
 export const appUrl = (id: string) => `http://irisapp.localhost/${id}`
 
 /** Runs it out of sight for a moment and hears whether it breaks. */
@@ -61,6 +63,7 @@ export async function tryOut(id: string, html: string): Promise<string> {
     }
     addEventListener('message', hear)
     if (inApp) f.src = appUrl(id)
+    else if (onWeb) { f.src = BOX; f.onload = () => f.contentWindow?.postMessage({ irisPage: pageOf(html) }, '*') }
     else f.srcdoc = pageOf(html)
     document.body.append(f)
   })

@@ -8,3 +8,5 @@ src-tauri/gen
 .claude/
 .impeccable/
 live.json
+
+dist-web

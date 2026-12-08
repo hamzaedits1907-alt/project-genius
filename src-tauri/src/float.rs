@@ -49,6 +49,7 @@ fn build(app: &AppHandle, label: &str) -> Res<()> {
         .disable_drag_drop_handler()
         .build()
         .map_err(err)?;
+    crate::shell::plain(&win);
     if let (Some(h), Ok(Some(m))) = (hwnd(&win).filter(|_| label == "island"), app.primary_monitor()) {
         top(h, &m);
     }

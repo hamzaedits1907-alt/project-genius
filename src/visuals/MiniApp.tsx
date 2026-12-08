@@ -1,8 +1,8 @@
 import { Maximize2, Minimize2, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { host, inApp } from '../host'
+import { host, inApp, onWeb } from '../host'
 import { patch } from '../store'
-import { appUrl, pageOf } from './builder'
+import { appUrl, BOX, pageOf } from './builder'
 
 /** A small app in the conversation. It runs in a box: no network, no access to Iris, only these four messages. */
 export function MiniApp({ id, title }: { id: string; title: string }) {
@@ -42,7 +42,7 @@ export function MiniApp({ id, title }: { id: string; title: string }) {
         <button className="icon" aria-label="Baştan başlat" title="Baştan başlat" onClick={() => { setError(''); setRun(run + 1) }}><RotateCcw size={16} /></button>
         <button className="icon" aria-label={full ? 'Küçült' : 'Büyüt'} title={full ? 'Küçült' : 'Büyüt'} onClick={() => setFull(!full)}>{full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
       </figcaption>
-      {html && <iframe key={run} ref={frame} title={title} sandbox="allow-scripts" style={full ? undefined : { height }} {...(inApp ? { src: appUrl(id) } : { srcDoc: pageOf(html) })} />}
+      {html && <iframe key={run} ref={frame} title={title} sandbox="allow-scripts" style={full ? undefined : { height }} {...(inApp ? { src: appUrl(id) } : onWeb ? { src: BOX, onLoad: (e) => e.currentTarget.contentWindow?.postMessage({ irisPage: pageOf(html) }, '*') } : { srcDoc: pageOf(html) })} />}
       {error && <div className="mini-error"><span>Uygulamada bir hata çıktı.</span><button onClick={() => patch({ draft: `“${title}” uygulamasında şu hata çıktı, düzelt: ${error}` })}>Düzelttir</button></div>}
     </figure>
   )

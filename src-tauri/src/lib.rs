@@ -8,6 +8,7 @@ mod phone;
 mod programs;
 mod screen;
 mod voice;
+mod shell;
 mod wake;
 mod web;
 
@@ -260,6 +261,7 @@ async fn draw(app: AppHandle, iris: State<'_, Iris>, drawing: Value) -> Res<()> 
             o.set_ignore_cursor_events(true).map_err(err)?;
             // Drawings never appear in the pictures Iris takes.
             let _ = o.set_content_protected(true);
+            shell::plain(&o);
             o
         }
     };
@@ -360,6 +362,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Iris::default())
@@ -368,6 +371,9 @@ pub fn run() {
         .setup(|app| {
             files::restore_workspace(app.handle());
             float::start(app.handle().clone());
+            if let Some(main) = app.get_webview_window("main") {
+                shell::plain(&main);
+            }
             // Started by Windows: stay in the tray.
             if !std::env::args().any(|a| a == "--hidden") {
                 bring(app.handle());
@@ -421,7 +427,7 @@ pub fn run() {
         .register_uri_scheme_protocol("irisapp", |ctx, req| files::mini_app(ctx.app_handle(), req.uri().path()))
         .invoke_handler(tauri::generate_handler![
             has_key, set_key, cancel, ai_stream, web_search, web_read, open_url, look, draw, take_drawings, clear_screen,
-            show_main, float::floats, float::float_solid, float::float_alive, float::float_move, float::music_cover, float::island_open, programs::selected, wake::wake, stay, notify, desk::open_app, desk::media_key, desk::find_files, desk::open_file, desk::make_image, desk::user_busy, desk::save_document, programs::program_list, programs::program_read, programs::program_do, phone::phone_send, phone::phone_answers, browser::browser_open, browser::browser_read, browser::browser_do, browser::browser_search, browser::browser_send, browser::browser_shot, browser::browser_show, browser::browser_clear, voice::voice_hear, voice::voice_say, files::load, files::save, files::remove, files::pick_workspace, files::workspace,
+            show_main, shell::update_check, shell::update_install, float::floats, float::float_solid, float::float_alive, float::float_move, float::music_cover, float::island_open, programs::selected, wake::wake, stay, notify, desk::open_app, desk::media_key, desk::find_files, desk::open_file, desk::make_image, desk::user_busy, desk::save_document, programs::program_list, programs::program_read, programs::program_do, phone::phone_send, phone::phone_answers, browser::browser_open, browser::browser_read, browser::browser_do, browser::browser_search, browser::browser_send, browser::browser_shot, browser::browser_show, browser::browser_clear, voice::voice_hear, voice::voice_say, files::load, files::save, files::remove, files::pick_workspace, files::workspace,
             files::ws_list, files::ws_read, files::ws_write, files::ws_run,
             google::google_status, google::google_setup, google::google_connect, google::google_calendar, mail::mail_account, mail::mail_connect,
             mail::mail_disconnect, mail::mail_folders, mail::mail_list, mail::mail_read, mail::mail_flag, mail::mail_move, mail::mail_save_file, mail::mail_send
