@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import { ULTRA, ask, textOf } from './ai'
+import { ask, textOf } from './ai'
 import { search, browse } from './browser'
 import { program } from './programs'
 import { deleteEvent, eventsBetween, problem, saveEvent, type Repeat } from './events'
@@ -213,7 +213,7 @@ async function drawing(requestId: string, what: string, before?: string): Promis
   let wrong = ''
   // A second try is worth it, a third never was.
   for (let i = 0; i < 2; i++) {
-    const said = textOf(await ask({ id: requestId, provider, model: provider === 'nvidia' ? ULTRA : model, quick: true, system: ARTIST, messages: wrong ? [{ ...messages[0], content: `${messages[0].content}\n\nA first try failed: ${wrong} Do better.` }] : messages, tools: [], onUpdate: () => {} }))
+    const said = textOf(await ask({ id: requestId, provider, model, quick: true, system: ARTIST, messages: wrong ? [{ ...messages[0], content: `${messages[0].content}\n\nA first try failed: ${wrong} Do better.` }] : messages, tools: [], onUpdate: () => {} }))
     try {
       wrong = faults(readArt(said))
       if (!wrong || i) return said.match(/<svg[\s\S]*/i)![0].slice(0, 28_000)

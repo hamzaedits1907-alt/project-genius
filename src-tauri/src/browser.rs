@@ -4,6 +4,7 @@
 
 use crate::{err, web, Res};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -12,7 +13,27 @@ use windows::core::{HSTRING, PCWSTR};
 
 const LABEL: &str = "browser";
 
+/// Counts what is done in the browser, so that a page nobody uses any more can be put to sleep.
+static USED: AtomicU32 = AtomicU32::new(0);
+
 async fn cdp(w: &WebviewWindow, method: &str, params: Value) -> Res<Value> {
+    let nr = USED.fetch_add(1, Ordering::SeqCst) + 1;
+    if ASLEEP.swap(false, Ordering::SeqCst) {
+        raw(w, "Page.setWebLifecycleState", json!({ "state": "active" })).await?;
+    }
+    let w2 = w.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        // Hidden and left alone, a page with films or advertisements would keep the computer busy for ever.
+        if USED.load(Ordering::SeqCst) == nr && !w2.is_visible().unwrap_or(true) && raw(&w2, "Page.setWebLifecycleState", json!({ "state": "frozen" })).await.is_ok() {
+            ASLEEP.store(true, Ordering::SeqCst);
+        }
+    });
+    raw(w, method, params).await
+}
+static ASLEEP: AtomicBool = AtomicBool::new(false);
+
+async fn raw(w: &WebviewWindow, method: &str, params: Value) -> Res<Value> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Res<String>>();
     let (method, params) = (HSTRING::from(method), HSTRING::from(params.to_string()));
     w.with_webview(move |v| unsafe {
@@ -79,8 +100,10 @@ async fn run(w: &WebviewWindow, script: &str) -> Res<Value> {
 /// Waits until the page has loaded and stopped changing.
 async fn settle(w: &WebviewWindow) {
     let mut last = Value::Null;
-    for _ in 0..24 {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+    // Four seconds at most: pages with advertisements never stop.
+    let end = tokio::time::Instant::now() + Duration::from_secs(4);
+    while tokio::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(300)).await;
         let now = run(w, "document.readyState === 'complete' ? location.href + document.body?.innerText.length : ''").await.unwrap_or_default();
         if now.as_str().is_some_and(|s| !s.is_empty()) && now == last {
             return;
@@ -191,8 +214,12 @@ pub async fn browser_shot(app: AppHandle) -> Res<String> {
 pub async fn browser_show(app: AppHandle, on: bool) -> Res<()> {
     let w = existing(&app)?;
     if !on {
-        return w.hide().map_err(err);
+        w.hide().map_err(err)?;
+        // From now on it may fall asleep.
+        return cdp(&w, "Page.getFrameTree", json!({})).await.map(|_| ());
     }
+    // Wakes it, if it sleeps.
+    cdp(&w, "Page.getFrameTree", json!({})).await?;
     w.unminimize().map_err(err)?;
     w.show().map_err(err)?;
     w.set_focus().map_err(err)

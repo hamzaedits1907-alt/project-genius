@@ -30,19 +30,8 @@ export const PROVIDERS = [
 ] as const
 export type ProviderId = (typeof PROVIDERS)[number]['id']
 
-/** Clever, good at Turkish, also free. Sees no pictures. */
+/** Clever, but measured ten times slower than the first one: only when the others are busy. */
 export const ULTRA = 'nvidia/nemotron-3-ultra-550b-a55b'
-
-/** Which of NVIDIA's models answers: the big one, except where something has to be seen or drawn. */
-export function brain(provider: ProviderId, model: string, msgs: Msg[], spoken = false, work: false | 'look' | 'write' = false): string {
-  if (provider !== 'nvidia' || model !== PROVIDERS[0].models[0]) return model
-  if (forModel(msgs, provider).some((m) => imagesOf(m as Msg).length)) return model
-  if (spoken || work) return ULTRA
-  // The picture is there already; the sentence that goes with it must not take long.
-  if (msgs.at(-1)?.role === 'tool' && textOf(msgs.at(-1)!).startsWith('Shown')) return model
-  const asked = msgs.findLast((m) => m.role === 'user' && !m.hidden)
-  return asked && !asked.wake && /(^|\s)çiz|3d|araştır|kaydet|haber ver|takip/i.test(textOf(asked)) ? model : ULTRA
-}
 
 export const textOf = (m: Msg): string =>
   typeof m.content === 'string' ? m.content : (m.content ?? []).map((p) => (p.type === 'text' ? p.text : '')).join('')
@@ -124,7 +113,7 @@ const busy = (e: string) => /HTTP (404|408|429|5\d\d)|timeout|timed out|error se
 export async function ask(r: Request): Promise<Msg> {
   // The others of NVIDIA cannot see.
   const seeing = r.provider === 'nvidia' && forModel(r.messages, r.provider, undefined, r.whole).some((m) => imagesOf(m as Msg).length)
-  const queue = [r.model, ...(seeing ? [] : PROVIDERS.find((p) => p.id === r.provider)!.models.filter((m) => m !== r.model)), r.model]
+  const queue = [r.model, ...(seeing ? [] : PROVIDERS.find((p) => p.id === r.provider)!.models.filter((m) => m !== r.model).sort((a, b) => Number(a === ULTRA) - Number(b === ULTRA))), r.model]
   for (let i = 0; ; i++) {
     const msg: Msg = { role: 'assistant', content: null }
     let failed: unknown

@@ -98,7 +98,7 @@ export default function Orb({ mini }: { mini?: boolean }) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     let gl: THREE.WebGLRenderer
     try { gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: mini ? 'low-power' : 'high-performance' }) } catch { return } // no graphics card: the words remain
-    const dpr = Math.min(devicePixelRatio, 1.75)
+    const dpr = Math.min(devicePixelRatio, mini ? 1.25 : 1.75)
     gl.setPixelRatio(dpr)
     gl.outputColorSpace = THREE.LinearSRGBColorSpace // the shaders already write screen colours
     el.append(gl.domElement)
@@ -106,7 +106,7 @@ export default function Orb({ mini }: { mini?: boolean }) {
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30)
     const u = { uTime: { value: 0 }, uFlow: { value: 0 }, uSpin: { value: 0 }, uLow: { value: 0 }, uHigh: { value: 0 }, uLevel: { value: 0 }, uHeat: { value: 0 }, uTwist: { value: 0 }, uPull: { value: 0 }, uBirth: { value: 0 }, uDpr: { value: dpr }, uBack: { value: new THREE.Matrix3() }, uWave: { value: new Array<number>(WAVES).fill(0) } }
     const light = { uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 110), new THREE.ShaderMaterial({ uniforms: u, vertexShader: BODY_V, fragmentShader: BODY_F }))
+    const ball = new THREE.Mesh(mini ? new THREE.SphereGeometry(1, 80, 56) : new THREE.SphereGeometry(1, 160, 110), new THREE.ShaderMaterial({ uniforms: u, vertexShader: BODY_V, fragmentShader: BODY_F }))
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShaderMaterial({ ...light, vertexShader: FLAT_V, fragmentShader: HALO_F, depthTest: false }))
     halo.renderOrder = -1
     const N = 620
@@ -135,8 +135,13 @@ export default function Orb({ mini }: { mini?: boolean }) {
     let last = 0
     let wave = 0
     const inv = new THREE.Matrix4()
-    gl.setAnimationLoop((ms) => {
-      if (mini && ms - last < 30) return // it is always there, so it runs at half speed
+    let rest: ReturnType<typeof setTimeout> | undefined
+    let frame = requestAnimationFrame(function draw(ms) {
+      // The small one is always there: calm while nothing happens, and still while they look elsewhere.
+      const calmNow = mini && (drive.mode === 'listen' || drive.mode === 'start') && u.uBirth.value === 1
+      if (mini) rest = setTimeout(() => { frame = requestAnimationFrame(draw) }, calmNow ? 40 : 20)
+      else frame = requestAnimationFrame(draw)
+      if (calmNow && !document.hasFocus()) return
       const dt = Math.min((ms - (last || ms)) / 1000, 0.05)
       last = ms
       const { mode, level, low, high } = drive
@@ -170,7 +175,8 @@ export default function Orb({ mini }: { mini?: boolean }) {
       gl.render(scene, camera)
     })
     return () => {
-      gl.setAnimationLoop(null)
+      cancelAnimationFrame(frame)
+      clearTimeout(rest)
       ro.disconnect()
       removeEventListener('pointermove', look)
       for (const m of [ball, halo, dust]) { m.geometry.dispose(); m.material.dispose() }

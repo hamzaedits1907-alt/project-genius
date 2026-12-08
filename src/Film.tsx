@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { ask, textOf, ULTRA } from './ai'
+import { ask, textOf } from './ai'
 import { Aperture } from './Aperture'
 import { Body } from './Body'
 import { addDays } from './events'
@@ -37,7 +37,7 @@ function scenes(kind: Kind): Scene[] {
 async function lastWords(kind: Kind): Promise<string> {
   const { settings: s, life } = getState()
   const a = await ask({
-    id: crypto.randomUUID(), provider: s.provider, model: s.provider === 'nvidia' ? ULTRA : s.model, quick: true, tools: [], onUpdate: () => {},
+    id: crypto.randomUUID(), provider: s.provider, model: s.model, quick: true, tools: [], onUpdate: () => {},
     system: `You write the last line of a short film about someone's ${kind}. One Turkish sentence, at most 16 words, natural and warm, speaking to them with "sen", about something concrete in the facts (focus is minutes, right and wrong are quiz answers, marks are habits kept). No big praise, no emoji, no quotation marks.`,
     messages: [{ role: 'user', content: JSON.stringify(span(life, kind === 'week' ? 7 : 1)) }],
   })

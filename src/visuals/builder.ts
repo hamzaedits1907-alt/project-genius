@@ -1,5 +1,5 @@
 // Small apps that Iris builds into the conversation. A model writes them; they run in a box that reaches nothing.
-import { ask, textOf, ULTRA, type Msg } from '../ai'
+import { ask, textOf, type Msg } from '../ai'
 import { host, inApp, onWeb } from '../host'
 import { getState } from '../store'
 import shell from './shell.html?raw'
@@ -75,7 +75,7 @@ export async function buildApp(requestId: string, describe: string, before?: str
   const msgs: Msg[] = [{ role: 'user', content: `${before ? `This is the app as it is:\n\n${before}\n\nGive the whole app again with this changed, the rest as it was:\n` : 'Build this app:\n'}${describe}${style ? `\n\n(How they like things: ${style})` : ''}` }]
   let wrong = ''
   for (let i = 0; i < 3; i++) {
-    const said = await ask({ id: requestId, provider, model: provider === 'nvidia' ? ULTRA : model, long: true, system: BUILDER, messages: msgs, tools: [], onUpdate: () => {} })
+    const said = await ask({ id: requestId, provider, model, long: true, system: BUILDER, messages: msgs, tools: [], onUpdate: () => {} })
     let html = ''
     try {
       html = readApp(textOf(said))

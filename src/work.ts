@@ -47,6 +47,7 @@ async function run(id: string, first?: string) {
   const me = Symbol()
   runs.set(id, me)
   const mine = () => { const s = workOf(id)?.state; return runs.get(id) === me && (s === 'running' || s === 'waiting') }
+  const began = Date.now()
   edit(id, { state: 'running', ended: undefined })
   try {
     const old = mend(await loadMessages(id))
@@ -68,7 +69,8 @@ async function run(id: string, first?: string) {
         continue
       }
       const said = textOf(msgs.at(-1)!).trim()
-      const missing = checked ? '' : await check(id, msgs, said)
+      // After a long job a second round would keep them waiting twice as long.
+      const missing = checked || (said && Date.now() - began > 40_000) ? '' : await check(id, msgs, said)
       checked = true
       if (!mine()) return
       if (!missing) return finish(id, 'done', said)

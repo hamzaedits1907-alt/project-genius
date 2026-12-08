@@ -268,11 +268,13 @@ export function Little() {
     let was: Mode = 'idle'
     let last = performance.now()
     const tick = (now: number) => {
-      frame = requestAnimationFrame(tick)
       // Standing around it needs fewer pictures; asleep hardly any.
-      const gap = pet.mode === 'sleep' ? 90 : ['idle', 'sit', 'look', 'think', 'read', 'listen'].includes(pet.mode) ? 38 : ['walk', 'dance', 'point', 'wave'].includes(pet.mode) ? 20 : 0
+      const gap = pet.mode === 'sleep' ? 120 : ['idle', 'sit', 'look', 'think', 'read', 'listen'].includes(pet.mode) ? 50 : ['walk', 'dance', 'point', 'wave'].includes(pet.mode) ? 33 : 0
+      // Between two pictures it really rests: waking up sixty times a second only to do nothing costs too.
+      if (gap) rest = setTimeout(() => { frame = requestAnimationFrame(tick) }, gap - 16)
+      else frame = requestAnimationFrame(tick)
       // Told nothing for a while: the window is hidden, behind a game or a film.
-      if (!world || now - drawn < gap || (inApp && now - told > 5000)) return
+      if (!world || now - drawn < gap - 8 || (inApp && now - told > 5000)) return
       drawn = now
       const dt = min((now - last) / 1000, 0.05)
       last = now
@@ -309,11 +311,13 @@ export function Little() {
         pet.reset(world)
       }
     }
+    let rest: ReturnType<typeof setTimeout> | undefined
     let frame = requestAnimationFrame(tick)
     const beat = setInterval(() => { if (performance.now() - drawn < 4000 || !world) void host.floatAlive().catch(() => {}) }, 2000)
     if (import.meta.env.DEV) Object.assign(window, { pet, mood })
     return () => {
       cancelAnimationFrame(frame)
+      clearTimeout(rest)
       clearInterval(beat)
       clearTimeout(clickTimer)
       for (const o of offs) void o.then((f) => f())

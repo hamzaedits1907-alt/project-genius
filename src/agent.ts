@@ -1,4 +1,4 @@
-import { ask, brain, imagesOf, PROVIDERS, textOf, ULTRA, type Call, type Msg, type Part } from './ai'
+import { ask, imagesOf, PROVIDERS, textOf, type Call, type Msg, type Part } from './ai'
 import { host } from './host'
 import { comesToMind, learnSoon, notesFor } from './memory'
 import { systemPrompt } from './persona'
@@ -8,7 +8,6 @@ import { hasRead, runTool, toolSpecs, type Place } from './tools'
 const MAX_STEPS = 30
 const MAX_WORK = 60
 /** Says that it is on it. */
-const LOOKING = '\n\n# Now\nThis is the finding-out half of the job: use the tools, several at once where you can. As soon as everything is found or done, answer only: READY. The report is written after that.'
 const PROMISE = /hazır ol(unca|duğunda)|bitince|bulunca|üstünde|araştırıyorum|hallediyorum|hazırlıyorum|başladım/i
 
 /** Something more is said while Iris is still at it: it is heard at the next step. */
@@ -43,8 +42,9 @@ function hurry(id: string, step: number): string {
 
 /** What can be looked up side by side. */
 const READS = /^(web_search|read_page|weather|currency|calculate)$/
-/** These belong to the report, not to the finding out. */
-const REPORT = /^(save_document|show_info|plot|draw|make_image)$/
+
+/** Talk and small errands need no long thinking, and waiting for it is what feels slow. */
+export const easy = (t: string) => t.length < 240 && !/\d\s*[-+*/^=x×÷]\s*\d|çöz|hesapla|kanıtla|ispat|neden|niye|nasıl çalış|açıkla|karşılaştır|analiz|düşün|planla|kod|program yaz|matematik|fizik|kimya|soru|problem|denklem|yüzde|ne kadar|kaç|çiz|göster|3d|grafik|resim|şema|oyun|uygulama|kaydet|takip|araştır|hatırlat|haber ver/i.test(t)
 
 /** A question in a picture: it is read out first, because the model that sees is not the one that thinks best. */
 const PUZZLE = /çöz|soru|ipucu|kontrol|doğru mu|ödev|test|kart/i
@@ -79,8 +79,6 @@ export async function send(chatId: string | null, text: string, images: string[]
   }
   if (id !== MAIN && !isWork(id)) editChat(id, { at: Date.now() })
 
-  // A job has two halves: a quick model finds out and does things, a careful one writes it up.
-  let half: 'look' | 'write' = 'look'
   const mind = text && !how.wake ? await comesToMind(id, msgs) : ''
   try {
     for (let step = 0; !stopped(); step++) {
@@ -97,29 +95,22 @@ export async function send(chatId: string | null, text: string, images: string[]
           if (seen) msgs = msgs.map((m, k) => (k === i ? { ...m, seen } : m))
         }
       }
-      if (step >= 12) half = 'write'
-      const model = brain(s.settings.provider, s.settings.model, msgs, how.spoken, isWork(id) && half)
-      const looking = isWork(id) && model === ULTRA && half === 'look'
+      const model = s.settings.model
       const answer = await ask({
         id: request,
         provider: s.settings.provider,
         model,
-        quick: how.spoken,
-        system: systemPrompt({ ...s, memory: notesFor(s.memory, text) }, place, !!how.spoken) + mind + (isWork(id) ? hurry(id, step) : '') + (looking ? LOOKING : ''),
+        quick: how.spoken || isWork(id) || (place !== 'workshop' && !how.files?.length && !images.length && easy(text)),
+        system: systemPrompt({ ...s, memory: notesFor(s.memory, text) }, place, !!how.spoken) + mind + (isWork(id) ? hurry(id, step) : ''),
         messages: msgs,
         whole: isWork(id),
-        tools: how.bare ? [] : toolSpecs(alone ? 'alone' : place, s.workspace).filter((t) => !looking || !REPORT.test(t.function.name)),
+        tools: how.bare ? [] : toolSpecs(alone ? 'alone' : place, s.workspace),
         onUpdate: (m) => {
           if (stopped()) return
           setMessages(id, [...msgs, { ...m }], false)
           how.onText?.(String(m.content ?? ''))
         },
       })
-      if (looking && !stopped() && !answer.tool_calls?.length) {
-        half = 'write'
-        setMessages(id, msgs)
-        continue
-      }
       keep(answer)
       if (!answer.tool_calls?.length) {
         if (getState().pending[id]?.length) continue
