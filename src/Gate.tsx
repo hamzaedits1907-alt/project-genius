@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Aperture } from './Aperture'
 import { App } from './App'
 import { Title } from './Chat'
-import { fromLink, hello, inWords, newPassword, older, recover, rpc, signIn, signOut, signUp, useCloud } from './cloud'
+import { tellError, fromLink, hello, inWords, newPassword, older, recover, rpc, signIn, signOut, signUp, useCloud } from './cloud'
 import { host, inApp, setSpace } from './host'
 import { beginSync } from './sync'
 import { UpdateBar } from './Update'
@@ -103,6 +103,7 @@ function Waiting() {
 function Inside() {
   const user = useCloud((c) => c.user)!
   const [ready, setReady] = useState(false)
+  const [bad, setBad] = useState('')
   useEffect(() => {
     void (async () => {
       setSpace('')
@@ -116,8 +117,9 @@ function Inside() {
       }
       await beginSync().catch(() => {})
       setReady(true)
-    })()
+    })().catch((e) => { tellError(e); setBad(inWords(e)) })
   }, [])
+  if (bad) return <Door><Title text="Açılamadı." /><p className="lead">{bad}</p><div className="row"><button className="primary" onClick={() => location.reload()}>Tekrar dene</button></div><SignedInAs /></Door>
   return ready ? <App /> : <div className="door-wait" role="status" aria-label="Iris hazırlanıyor"><Aperture size={72} busy /></div>
 }
 

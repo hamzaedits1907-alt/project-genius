@@ -25,7 +25,8 @@ export type Page = { url: string; title: string; text: string; more: number; sec
 /** What is in a window of a program. */
 export type Inside = { exe: string; title: string; text: string; things: { kind: string; name: string; value?: string; secret?: boolean }[] }
 
-export const inApp = isTauri()
+// The website opened in one of Iris's own windows is still the website: it may not reach the computer.
+export const inApp = isTauri() && import.meta.env.VITE_WEB !== '1'
 /** Iris in a browser or on a phone, for people. */
 export const onWeb = !inApp && import.meta.env.VITE_WEB === '1'
 /** People have to be signed in and let in. Not while Iris itself is being built. */
