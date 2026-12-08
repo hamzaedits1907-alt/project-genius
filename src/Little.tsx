@@ -59,7 +59,9 @@ type Bit = { kind: 'ember' | 'dust' | 'z' | 'tune' | 'heart'; x: number; y: numb
 
 type Said = { title: string; body: string }
 /** What is open above it. */
-type Panel = { kind: 'menu' } | { kind: 'more' } | { kind: 'text'; text: string; from: 'selected' | 'copied' | null } | { kind: 'given'; given: Given } | { kind: 'wrong'; text: string }
+type Panel = { kind: 'menu' } | { kind: 'more' } | { kind: 'text'; text: string; from: 'selected' | 'copied' | null } | { kind: 'given'; given: Given } | { kind: 'wrong'; text: string } | { kind: 'guest' | 'home' }
+/** There is no typing in this window, so a few answers are ready. */
+const ANSWERS = ['Teşekkür ederim', 'Seni seviyorum', 'Sonra yazarım', 'Tamam']
 
 const WITH_TEXT: [string, string][] = [['Açıkla', 'Bu yazıyı bana basitçe açıkla.'], ['Çevir', 'Bu yazıyı çevir: Türkçeyse İngilizceye, değilse Türkçeye. Sadece çeviriyi yaz.'], ['Özetle', 'Bu yazıyı birkaç cümlede özetle.'], ['Düzelt', 'Bu yazının yazım ve anlatım hatalarını düzelt, dilini değiştirme. Sadece düzeltilmiş hâlini yaz.']]
 
@@ -71,9 +73,23 @@ export function Little() {
   const [f, setF] = useState(NO_FEED)
   const wear = f.wear
   const [asleep, setAsleep] = useState(false)
-  const shown = useRef({ said, panel, hungry: false })
+  const shown = useRef({ said, panel, hungry: false, party: 0, guest: false })
   Object.assign(shown.current, { said, panel })
   const pet = useRef(new Pet()).current
+  // The guest stays in the picture a moment longer: it has to walk out.
+  const [guest, setGuest] = useState<Feed['guest']>(null)
+  const here = f.guest?.id
+  useEffect(() => {
+    if (!f.guest) { setPanel((p) => (p?.kind === 'guest' ? null : p)); const t = setTimeout(() => setGuest(null), 6000); return () => clearTimeout(t) }
+    setGuest(f.guest)
+    shown.current.party = performance.now() + 5000
+    setPanel({ kind: 'guest' })
+  }, [here])
+  shown.current.guest = !!guest
+  const homeId = f.home?.id
+  useEffect(() => { pet.away = f.away }, [pet, f.away])
+  useEffect(() => { if (!homeId) return setPanel((p) => (p?.kind === 'home' ? null : p)); const t = setTimeout(() => setPanel({ kind: 'home' }), 2500); return () => clearTimeout(t) }, [homeId])
+  const party = () => { shown.current.party = performance.now() + 4000 }
 
   useEffect(() => {
     const dpr = () => devicePixelRatio || 1
@@ -82,6 +98,8 @@ export function Little() {
     let told = 0
     const mood: Mood = { busy: false, voice: false, music: false, note: false, night: false, focus: false, hold: false }
     let noteOver = 0
+    let music = false
+    let side = 1
     let first = true
     let held: { id: number; dx: number; dy: number; x0: number; y0: number; at: number; far: boolean; trail: { x: number; y: number; at: number }[] } | null = null
     let clickTimer = 0
@@ -89,7 +107,7 @@ export function Little() {
     const cur: Pose = { ...REST }
     let [place, drawn, blink, nextBlink, sway, swayV, spin, lastX, spill] = ['', 0, 0, 2, 0, 0, 0, 0, 0]
     let solid = ''
-    const $ = (id: string) => root.current!.querySelector(`[data-p="${id}"]`) as SVGElement
+    const $ = (id: string) => root.current!.querySelector(`.little-body [data-p="${id}"]`) as SVGElement
 
     const spawn = (kind: Bit['kind'], x: number, y: number, vx = 0, vy = 0, life = 1.2, size = 3) => { if (bits.length < 90) bits.push({ kind, x, y, vx, vy, age: 0, life, size, hue: 14 + Math.random() * 26 }) }
     const burst = (kind: Bit['kind'], n: number, x: number, y: number, force: number) => { for (let i = 0; i < n; i++) { const a = -PI * (0.1 + 0.8 * Math.random()); spawn(kind, x, y, Math.cos(a) * force * (0.4 + Math.random()), sin(a) * force * (0.4 + Math.random()), 0.6 + Math.random() * 0.8, 1.5 + Math.random() * 2.5) } }
@@ -104,7 +122,7 @@ export function Little() {
       }),
       listen<number[][]>('guide', ({ payload }) => { if (world) { const k = dpr(); pet.lead(payload.map((s) => s.map((v) => v / k)), world); if (payload.length) setPanel(null) } }),
       feed((f: Feed) => { setF(f); mood.focus = !!f.focus && !f.focus.timer; mood.busy = f.busy || !!f.work; mood.voice = !!f.voice }),
-      listen<{ playing: boolean } | null>('music', ({ payload }) => { mood.music = !!payload?.playing }),
+      listen<{ playing: boolean } | null>('music', ({ payload }) => { music = !!payload?.playing }),
       listen<Said>('note', ({ payload }) => { setSaid(payload); mood.note = true; noteOver = performance.now() + 9000 }),
     ] : []
 
@@ -200,6 +218,14 @@ export function Little() {
       const b = root.current!.querySelector('.little-body') as HTMLElement
       b.style.visibility = 'visible' // not before it has a shape
       b.style.transform = `translate(${ox - SIZE / 2}px, ${oy - 117.5 * UNIT}px)`
+      const g = root.current!.querySelector('.little-guest') as HTMLElement | null
+      if (g) {
+        // Beside it, on the side where there is room; alone if it is out itself.
+        if (ox + side * 84 > W - 40 || ox + side * 84 < 40) side = ox > W / 2 ? -1 : 1
+        const at = pet.out ? W / 2 : ox + side * 84
+        g.style.transform = `translate(${at - SIZE / 2}px, ${oy - 117.5 * UNIT}px)`
+        g.classList.toggle('dances', pet.mode === 'dance')
+      }
       const tip = root.current!.querySelector('.little-tip') as HTMLElement | null
       if (tip) { tip.style.left = `${max(4, min(W - tip.offsetWidth - 4, ox - tip.offsetWidth / 2))}px`; const [h, up] = [tip.offsetHeight, oy - SIZE + 6]; tip.style.top = `${up - h >= 2 ? up - h : oy + 8 + h <= H ? oy + 8 : max(2, H - h - 2)}px` }
     }
@@ -269,7 +295,7 @@ export function Little() {
     let last = performance.now()
     const tick = (now: number) => {
       // Standing around it needs fewer pictures; asleep hardly any.
-      const gap = pet.mode === 'sleep' ? 120 : ['idle', 'sit', 'look', 'think', 'read', 'listen'].includes(pet.mode) ? 50 : ['walk', 'dance', 'point', 'wave'].includes(pet.mode) ? 33 : 0
+      const gap = pet.mode === 'sleep' || (pet.out && world && pet.x > world.r + 100) ? 120 : ['idle', 'sit', 'look', 'think', 'read', 'listen'].includes(pet.mode) ? 50 : ['walk', 'dance', 'point', 'wave'].includes(pet.mode) ? 33 : 0
       // Between two pictures it really rests: waking up sixty times a second only to do nothing costs too.
       if (gap) rest = setTimeout(() => { frame = requestAnimationFrame(tick) }, gap - 16)
       else frame = requestAnimationFrame(tick)
@@ -282,7 +308,9 @@ export function Little() {
         if (first) { first = false; pet.reset(world); pet.y = world.t + 130; pet.set('fall') }
         mood.night = [23, 0, 1, 2, 3, 4, 5].includes(new Date().getHours())
         if (mood.note && now > noteOver) { mood.note = false; setSaid(null) }
-        mood.hold = !!shown.current.panel || shown.current.hungry
+        const party = now < shown.current.party && shown.current.guest
+        mood.music = music || party
+        mood.hold = !party && (!!shown.current.panel || shown.current.hungry)
         pet.step(dt, world, mood)
         const { left, top } = local()
         const k = dpr()
@@ -301,7 +329,7 @@ export function Little() {
         paint(dt, now, ox, oy)
         sparkle(dt, now, ox, oy)
         // Which part of the little window is really there.
-        const parts = held ? [[-9999, -9999, 9999, 9999]] : [[ox - HALF - 4, oy - 70, ox + HALF + 4, oy + 2], ...[...root.current!.querySelectorAll<HTMLElement>('.little-tip')].map((e) => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight])]
+        const parts = held ? [[-9999, -9999, 9999, 9999]] : [[ox - HALF - 4, oy - 70, ox + HALF + 4, oy + 2], ...(shown.current.guest ? [[(pet.out ? W / 2 : ox + side * 84) - HALF - 4, oy - 70, (pet.out ? W / 2 : ox + side * 84) + HALF + 4, oy + 2]] : []), ...[...root.current!.querySelectorAll<HTMLElement>('.little-tip')].map((e) => [e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight])]
         const s = JSON.stringify(parts.map((p) => p.map((v) => Math.round(v * k))))
         if (s !== solid) { solid = s; void host.floatSolid(JSON.parse(s)).catch(() => {}) }
       } catch (e) {
@@ -390,12 +418,28 @@ export function Little() {
               <div className="pair">{deeds(panel.given).map(([name, say]) => <button key={name} onClick={pick(() => please({ do: 'given', text: say, shown: `${name}: ${panel.given.name}`, given: panel.given }))}>{name}</button>)}</div>
             </div>
           )}
+          {panel.kind === 'guest' && f.guest && (
+            <div className="little-text">
+              <small>{f.guest.name} misafir gönderdi</small>
+              {f.guest.note && <p className="letter">{f.guest.note}</p>}
+              <div className="pair">{ANSWERS.map((t) => <button key={t} onClick={pick(() => { party(); please({ do: 'reply', id: f.guest!.id, text: t }) })}>{t}</button>)}</div>
+              <button onClick={pick(() => void host.showMain())}>Kendim yazayım</button>
+            </div>
+          )}
+          {panel.kind === 'home' && f.home && (
+            <div className="little-text">
+              <small>Misafirlikten döndüm. {f.home.name} dedi ki:</small>
+              <p className="letter">{f.home.reply || 'Bir cevap yok.'}</p>
+              <button onClick={pick(() => please({ do: 'home', id: f.home!.id }))}>Tamam</button>
+            </div>
+          )}
           {panel.kind === 'wrong' && <p className="little-hint">{panel.text}</p>}
         </div>
       ) : said && <button className="little-tip little-said" key={said.title + said.body} onClick={() => { setSaid(null); void host.showMain() }}><b>{said.title}</b>{said.body}</button>}
       <div className="little-body" style={{ width: SIZE, height: SIZE, visibility: 'hidden' }}>
         <Body size={SIZE} wear={wear} />
       </div>
+      {guest && <div className={`little-guest${f.guest ? '' : ' leaves'}`} style={{ width: SIZE, height: SIZE }} onClick={() => f.guest && setPanel({ kind: 'guest' })}><Body size={SIZE} wear={guest.wear} /></div>}
     </div>
   )
 }

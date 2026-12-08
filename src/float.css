@@ -117,3 +117,18 @@ button.little-said:hover { background: #1a1a1c; }
 .island .reply { max-height: 260px; }
 .island .reply .cp { position: sticky; float: right; top: 0; background: #1c1c1e; padding: 6px; border-radius: 8px; display: grid; }
 .island.is-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+.little-text .letter { -webkit-line-clamp: 8; white-space: pre-wrap; }
+/* Someone else's little one: the same, in another colour. */
+.little-guest { position: absolute; left: 0; top: 0; cursor: pointer; }
+.little-guest svg { overflow: visible; filter: hue-rotate(190deg); animation: guest-in 1.4s ease-out, guest-bob 1.6s 1.4s ease-in-out infinite alternate; transform-origin: 50% 94%; }
+.little-guest.dances svg { animation: guest-dance 0.48s ease-in-out infinite alternate; }
+.little-guest.leaves:not(.dances) svg { animation: guest-out 1.4s ease-in forwards; }
+.little-guest [data-p='armL'], .little-guest [data-p='armR'] { transform-box: fill-box; transform-origin: 50% 0; rotate: 20deg; }
+.little-guest [data-p='armR'] { rotate: -20deg; }
+.little-guest.dances [data-p='armL'] { rotate: 130deg; }
+.little-guest.dances [data-p='armR'] { rotate: -130deg; }
+@keyframes guest-in { from { transform: translateX(300px); } 25% { transform: translate(225px, -7px); } 50% { transform: translate(150px, 0); } 75% { transform: translate(75px, -7px); } }
+@keyframes guest-out { to { transform: translateX(300px); } }
+@keyframes guest-bob { to { transform: scale(1.02, 0.97); } }
+@keyframes guest-dance { from { transform: rotate(-11deg); } 50% { transform: translateY(-8px); } to { transform: rotate(11deg); } }

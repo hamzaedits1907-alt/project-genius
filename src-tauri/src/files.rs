@@ -52,8 +52,12 @@ pub fn mini_app(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
     tauri::http::Response::builder()
         .status(if html.is_some() { 200 } else { 404 })
         .header("Content-Type", "text/html; charset=utf-8")
-        .header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
-        .body(include_str!("../../src/visuals/shell.html").replace("<!--APP-->", &html.unwrap_or_default()).into_bytes())
+        .header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
+        .body({
+            let html = html.unwrap_or_default();
+            let game = if html.contains("iris.game(") { concat!("<script>", include_str!("../../src/visuals/game.js.txt"), "</script>") } else { "" };
+            include_str!("../../src/visuals/shell.html").replace("<!--GAME-->", game).replace("<!--APP-->", &html).into_bytes()
+        })
         .unwrap()
 }
 

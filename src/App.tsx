@@ -1,7 +1,9 @@
 import { listen } from '@tauri-apps/api/event'
 import { Activity, CalendarDays, GraduationCap, Download, Hammer, ListChecks, Mail, Menu, Pencil, Pin, PinOff, Plus, Settings, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { textOf } from './ai'
+import { textOf, type ProviderId } from './ai'
+import { useCloud } from './cloud'
+import { GuestBar, keepMeeting } from './Friends'
 import { learnSoon } from './memory'
 import { plain } from './visuals/markup'
 import { Aperture } from './Aperture'
@@ -188,6 +190,15 @@ export function App() {
   const background = useIris((s) => s.settings.background)
   const autostart = useIris((s) => s.settings.autostart && s.settings.ready)
   useEffect(() => { if (loaded) void host.stay(background, autostart).catch((e) => console.error('stay', e)) }, [loaded, background, autostart])
+  // The owner set it up for them: it thinks with that, unless they brought a key of their own.
+  const family = useCloud((c) => (gated && c.access?.family ? `${c.access.family.provider} ${c.access.family.model}` : ''))
+  useEffect(() => {
+    const [provider, model] = family.split(' ') as [ProviderId, string]
+    const now = getState().settings
+    if (!loaded || !family || (now.provider === provider && now.model === model)) return
+    void host.hasKey(now.provider).then((own) => { if (!own) saveSettings({ provider, model }) }).catch(() => {})
+  }, [loaded, family])
+  useEffect(() => { if (loaded && gated) return keepMeeting() }, [loaded])
   const talking = useIris((s) => s.talking)
   // On a phone the menu lies over everything and goes away once something was chosen.
   const [menu, setMenu] = useState(false)
@@ -205,7 +216,7 @@ export function App() {
       <button className="menu-open" aria-label={menu ? 'Menüyü kapat' : 'Menü'} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X size={22} /> : <Menu size={22} />}</button>
       <div className="menu-shade" onClick={() => setMenu(false)} />
       <Sidebar />
-      <main>{gated && <NewsBar />}{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'school' ? <SchoolPage /> : view === 'you' ? <YouPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
+      <main>{gated && <NewsBar />}{gated && <GuestBar />}{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'school' ? <SchoolPage /> : view === 'you' ? <YouPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
       {workshop && view === 'chat' && <Workshop />}
       {side && <Side />}
       {talking && <Voice />}

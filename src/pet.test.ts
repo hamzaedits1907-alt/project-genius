@@ -23,14 +23,16 @@ it('can never be broken: thrown, buried, woken, with screens and windows that co
       if (r() < 0.03) p.drop(r() < 0.2 ? odd[(r() * 6) | 0] : r() * 9000 - 4500, r() < 0.2 ? odd[(r() * 6) | 0] : r() * 9000 - 4500)
       if (r() < 0.005) p.react((['pat', 'cheer', 'sleep', 'wake', 'eat'] as const)[(r() * 5) | 0])
       if (r() < 0.004) p.lead(r() < 0.3 ? [] : Array.from({ length: 1 + ((r() * 8) | 0) }, () => Array.from({ length: 4 }, () => (r() < 0.05 ? odd[(r() * 6) | 0] : r() * 4000 - 500))), w)
+      if (r() < 0.002) p.away = !p.away
       if (r() < 0.001) p.x = NaN
       if (r() < 0.001) p.vy = Infinity
       p.step(r() < 0.01 ? odd[(r() * 6) | 0] : r() < 0.02 ? 5 : 1 / 60, w, mood)
       if (p.mode !== 'held' || i % 7 === 0) p.step(1 / 60, w, mood)
       const at = `seed ${seed} step ${i} ${p.mode} ${p.x} ${p.y}`
-      if (!(p.x >= w.l + HALF - 0.01 && p.x <= w.r - HALF + 0.01 && p.y >= w.t && p.y <= w.b + 0.01)) throw new Error(at)
+      if (!p.out && !(p.x >= w.l + HALF - 0.01 && p.x <= w.r - HALF + 0.01 && p.y >= w.t && p.y <= w.b + 0.01)) throw new Error(at)
       if (p.t > 305 || !Number.isFinite(p.vx + p.vy + p.t)) throw new Error(at)
     }
+    p.away = false
     // Left alone, it comes to rest on something.
     for (let i = 0; i < 60 * 130; i++) p.step(1 / 60, w, calm)
     expect(['held', 'listen', 'think']).not.toContain(p.mode)
@@ -91,4 +93,17 @@ it('feels what goes on', () => {
   expect(p.y).toBe(500)
   run(0.1)
   expect(p.mode).toBe('fall')
+})
+
+it('goes to a friend and comes home', () => {
+  const p = new Pet(dice(3))
+  const run = (s: number) => { for (let i = 0; i < s * 60; i++) p.step(1 / 60, screen, calm) }
+  run(1)
+  p.away = true
+  run(20)
+  expect(p.x).toBe(screen.r + 120)
+  p.away = false
+  run(3)
+  expect(p.out).toBe(false)
+  expect(p.x).toBeLessThan(screen.r - HALF)
 })

@@ -1,6 +1,6 @@
+import { mustLookUp, takeWritten, type Msg } from './ai'
 import { describe, expect, it, vi } from 'vitest'
 import { send } from './agent'
-import { easy } from './agent'
 import { host } from './host'
 import { decide, nextTime, tick } from './jobs'
 import { Ear, firstSentence, speakable, toWav } from './sound'
@@ -190,7 +190,10 @@ describe('voice', () => {
   })
 })
 
-it('thinks long only where it is worth it', () => {
-  for (const t of ['selam', 'spotifyı aç', 'bugün ne yapalım']) expect(easy(t)).toBe(true)
-  for (const t of ['2x+3=11 çöz', 'bir çiçek çiz', 'bu neden böyle', 'a'.repeat(300)]) expect(easy(t)).toBe(false)
+it('looks up what changes, and acts on a tool that was only written down', () => {
+  for (const t of ['en güncel opus modeli nedir', 'iphone fiyatı ne', 'GTA 6 çıktı mı', 'bunu araştır']) expect(mustLookUp(t), t).toBe(true)
+  for (const t of ['selam', 'bugün ne yapalım', 'fotosentez nedir', 'yeniden dene']) expect(mustLookUp(t), t).toBe(false)
+  const say = (content: string): Msg => { const m: Msg = { role: 'assistant', content }; takeWritten(m, ['weather', 'send_mail'].map((name) => ({ function: { name } }))); return m }
+  expect(say('<weather place="Innsbruck"/>\n\nNasıl?').tool_calls?.[0].function).toEqual({ name: 'weather', arguments: '{"place":"Innsbruck"}' })
+  expect(say('<send_mail to="a@b.c" subject="x" text="y"/>').tool_calls).toBeUndefined()
 })

@@ -22,6 +22,10 @@
 .newsbar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 24px; background: var(--accent); color: var(--on-accent); position: sticky; top: 0; z-index: 5; }
 .newsbar p { flex: 1; display: flex; gap: 4px 12px; flex-wrap: wrap; white-space: pre-wrap; overflow-wrap: anywhere; }
 .newsbar .icon { color: var(--on-accent); }
+.guestbar input { width: 220px; background: rgb(255 255 255 / 0.9); color: #1a1a1c; border: 0; }
+.guestbar button:not(.icon) { flex: none; background: #1a1a1c; color: #fff; }
+.friend-code { user-select: text; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .guestbar { flex-wrap: wrap; } .guestbar p { flex-basis: 100%; } .guestbar input { flex: 1; width: auto; } }
 main:has(> .newsbar) { display: flex; flex-direction: column; }
 main:has(> .newsbar) > :not(.newsbar) { flex: 1; min-height: 0; height: auto; }
 main:has(> .newsbar) > .page { flex: none; }

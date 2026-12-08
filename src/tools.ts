@@ -10,6 +10,7 @@ import { ARTIST, artRequest, readArt } from './visuals/artist'
 import { faults } from './visuals/Drawing'
 import { evaluate } from './visuals/expression'
 import { build, facts, HELP } from './visuals/geometry'
+import { visit } from './Friends'
 import { addExam, addGoal, dueCards, finishTask, keep, mark, startFocus, stopFocus, today } from './life'
 import { forget, recall } from './memory'
 import { SCENES } from './visuals/scenes'
@@ -113,7 +114,7 @@ const TOOLS: Tool[] = [
   { name: 'web_search', description: 'Search the web.', parameters: p({ query: str('search words') }) },
   { name: 'read_page', description: 'Read a web page as text.', parameters: p({ url: str('https address') }) },
   { name: 'make_image', description: 'Make a picture: a photo or a painting. Not for diagrams or anything with writing in it.', parameters: p({ prompt: str('detailed, in English') }) },
-  { name: 'make_app', description: 'Build a small working app into the chat, with buttons, sliders, charts, games, instruments. A builder who knows nothing of the conversation builds it, so describe it completely. Takes one or two minutes.', parameters: p({ title: str('short title, in their language'), describe: str('What it is for and what they want to do with it; what can be changed and what that changes; formulas, rules, real values; what is worth keeping. Not the layout, colours or sizes: the builder is a better designer. In their language.'), change: str('to change an app made before: its id in brackets; then describe only the change') }, ['title', 'describe']) },
+  { name: 'make_app', description: 'Build a working thing into the chat: a website (kind site), a game (kind game) or a small tool (kind app). A builder who knows nothing of the conversation builds it, so describe it completely. Takes one to three minutes.', parameters: p({ kind: pick('app', 'game', 'site'), title: str('short title, in their language'), describe: str('What it is for and what they want to do with it; what can be changed and what that changes; formulas, rules, real values; what is worth keeping. Not the layout, colours or sizes: the builder is a better designer. In their language.'), change: str('to change an app made before: its id in brackets; then describe only the change') }, ['title', 'describe']) },
   { name: 'calculate', description: 'Work out a sum exactly.', parameters: p({ expression: str('like 1499*0.85 or sqrt(2)^3; functions sin cos tan (radians) ln log sqrt exp fact') }) },
   { name: 'weather', description: 'Weather now and for a week.', parameters: p({ place: str('town') }) },
   { name: 'currency', description: 'Convert money with the rate of the European Central Bank.', parameters: p({ amount: num, from: str('TRY'), to: str('EUR') }) },
@@ -126,6 +127,7 @@ const TOOLS: Tool[] = [
   { name: 'start_work', description: 'Start a job that you do in the background, on your own, with the web, your own browser (you can click, type, fill in forms) and documents. For anything that takes more than about three look-ups: research, comparing, finding offers, preparing a document, doing something on a website. Several can run at once. The result comes here by itself.', parameters: p({ title: str('two to five words'), goal: str('The complete task for someone who has not read this conversation: what is wanted, why, all details and wishes you know, what the result should look like. In their language.') }), main: true },
   { name: 'steer_work', description: 'Tell one of your background jobs something new, or have a finished one go on.', parameters: p({ id: str('id in brackets'), text: str('what changes') }), main: true },
   { name: 'stop_work', description: 'Stop one of your background jobs.', parameters: p({ id: str('id in brackets') }), main: true },
+  { name: 'visit_friend', description: 'Your little character walks over to a friend of theirs, on that friend\'s computer, with a note, and comes home with the answer. The person sees the note and has to agree first.', parameters: p({ friend: str('name of the friend'), note: str('the note, in their name') }) },
   { name: 'watch', description: 'Keep an eye on something on the web for them and speak up when it happens: a price, a listing, stock, news, a result. If it is about one page, find its exact address with web_search first.', parameters: p({ what: str('what they wait for, in their language'), url: str('the page to look at'), query: str('or, if there is no one page: search words'), hours: { ...num, description: 'how often to look, 0.5 to 168' }, below: { ...num, description: 'speak up once the number is at or under this' }, above: { ...num, description: 'speak up once the number is at or over this' } }, ['what', 'hours']), main: true },
   { name: 'stop_watch', description: 'Stop keeping an eye on something.', parameters: p({ id: str('id in brackets') }), main: true },
   { name: 'plan', description: 'Your plan for this job, which they can see. Call it first, and again each time a step is finished.', parameters: p({ steps: list({ type: 'string' }, 'three to six, two to six words each, in their language'), done: { ...num, description: 'how many of them are finished' } }), work: true },
@@ -150,7 +152,7 @@ const TOOLS: Tool[] = [
 ]
 
 export const toolSpecs = (place: Place, workspace: string | null) =>
-  TOOLS.filter((t) => (t.workshop ? place === 'workshop' && workspace : t.main ? place === 'main' : t.work ? place === 'work' : true) && (ONLY[place]?.test(t.name) ?? true) && !(onWeb && PC.test(t.name))).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }))
+  TOOLS.filter((t) => (t.workshop ? place === 'workshop' && workspace : t.main ? place === 'main' : t.work ? place === 'work' : true) && (ONLY[place]?.test(t.name) ?? true) && !(onWeb && PC.test(t.name)) && (t.name !== 'visit_friend' || !!getState().meet?.friends.length)).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }))
 
 const DENIED = 'The person said no. Do not try again; carry on without it or ask what they prefer.'
 const newId = () => crypto.randomUUID().slice(0, 6)
@@ -337,7 +339,7 @@ export async function runTool(requestId: string, name: string, a: Args, chatId =
     }
     case 'make_app': {
       const old = /^app-[\w-]+$/.test(String(a.change ?? '')) ? ((await host.load(a.change)) ?? undefined) : undefined
-      const id = await buildApp(requestId, `${a.title}\n${a.describe}`, old)
+      const id = await buildApp(requestId, `${a.title}\n${a.describe}`, old, ['game', 'site'].includes(a.kind) ? a.kind : 'app', await mayGoOut(requestId, String(a.title), true))
       // What they had put into it stays.
       const kept = old && (await host.load(`state-${a.change}`))
       if (kept) await host.save(`state-${id}`, kept)
@@ -436,6 +438,18 @@ export async function runTool(requestId: string, name: string, a: Args, chatId =
       if (!(await approve(MAY_READ))) return say(DENIED)
       const m = await host.mailRead(s.settings.mail, String(a.folder || 'INBOX'), Number(a.uid))
       return say(`From: ${m.from?.name} <${m.from?.email}>\nTo: ${m.to.map((x) => x.email).join(', ')}\nDate: ${new Date(m.date).toLocaleString('tr-TR')}\nMessage id: ${m.messageId}\nSubject: ${m.subject}\nAttachments: ${m.files.map((f) => f.name).join(', ') || 'none'}\n\n${m.text.slice(0, 12_000)}`)
+    }
+    case 'visit_friend': {
+      const low = (t: string) => t.toLocaleLowerCase('tr').trim()
+      const all = s.meet?.friends ?? []
+      const fit = (f: (n: string) => boolean) => { const l = all.filter((x) => f(low(x.name))); return l.length === 1 ? l[0] : undefined }
+      const want = low(String(a.friend ?? ''))
+      const to = fit((n) => n === want) ?? (want && fit((n) => n.includes(want) || want.includes(n)))
+      if (!to) return say(all.length ? `Which friend is not clear. Friends: ${JSON.stringify(all.map((x) => x.name))}` : 'They have no friends in Iris yet. They add one by code on the page "Sen".')
+      const note = String(a.note ?? '').trim().slice(0, 300)
+      if (!(await approve({ title: `${to.name} için misafirliğe gideyim mi?`, code: note || '(not yok)', yes: 'Git' }))) return say(DENIED)
+      const bad = await visit(to.id, note)
+      return say(bad ? `Did not go: ${bad}` : 'On the way. The answer appears on the screen when it is home again; you will not see it.')
     }
     case 'send_mail': {
       if (rules.mail === 'block') return NEVER

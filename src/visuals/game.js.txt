@@ -1,0 +1,169 @@
+// The engine under the games Iris makes: picture, keys, fingers, sound, start and end. The model writes only what happens.
+(() => {
+  const W = 800, H = 480, TAU = Math.PI * 2, rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a))
+  // ---- backgrounds: each gets the canvas, the time and how far the world has moved
+  const sky = (g, ...cs) => { const q = g.createLinearGradient(0, 0, 0, H); cs.forEach((c, i) => q.addColorStop(i / (cs.length - 1), c)); g.fillStyle = q; g.fillRect(0, 0, W, H) }
+  const some = (n, seed = 1) => { let s = seed * 9301 + 7; return Array.from({ length: n }, () => [0, 0, 0].map(() => (s = (s * 16807) % 2147483647) / 2147483647)) }
+  const wrap = (x, w) => ((x % w) + w) % w
+  const hills = (g, c, y, h, far, s) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 10) { const q = (x + s * far) / 100; g.lineTo(x, y - h * (0.5 + 0.28 * Math.sin(q * 1.1 + far * 9) + 0.22 * Math.sin(q * 2.3 + 1))) } g.lineTo(W, H); g.fill() }
+  const peaks = (g, c, y, h, far, s, cap) => { for (let i = -1; i < 6; i++) { const w = 260, k = Math.floor((s * far) / w) + i, x = k * w - s * far, t = h * (0.65 + 0.35 * Math.abs(Math.sin(k * 12.9))); g.fillStyle = c; g.beginPath(); g.moveTo(x - 60, y); g.lineTo(x + 130, y - t); g.lineTo(x + 320, y); g.fill(); if (cap) { g.fillStyle = cap; g.beginPath(); g.moveTo(x + 130, y - t); g.lineTo(x + 130 - t * 0.25, y - t * 0.83); g.lineTo(x + 112, y - t * 0.76); g.lineTo(x + 134, y - t * 0.84); g.lineTo(x + 152, y - t * 0.74); g.lineTo(x + 130 + t * 0.25, y - t * 0.83); g.fill() } } }
+  const clouds = (g, c, s) => { g.fillStyle = c; for (const [a, b, d] of some(6, 3)) { const x = wrap(a * 1100 - s * (0.08 + d * 0.1), 1100) - 150, y = 30 + b * 130, r = 18 + d * 18; g.beginPath(); for (const [p, q, z] of [[0, 0, 1], [1.2, -0.45, 1.25], [2.5, 0, 1]]) { g.moveTo(x + p * r + r * z, y + q * r); g.arc(x + p * r, y + q * r, r * z, 0, TAU) } g.rect(x, y, r * 2.5, r); g.fill() } }
+  const stars = (g, n, t, s) => { for (const [a, b, d] of some(n, 5)) { g.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * (0.4 + d) + a * 9)); g.fillStyle = d > 0.8 ? '#ffe9b8' : '#fff'; const r = 0.6 + d * 1.5; g.fillRect(wrap(a * W - s * (0.04 + d * 0.16), W), b * H, r * 1.4, r * 1.4) } g.globalAlpha = 1 }
+  const orb = (g, x, y, r, c, glow) => { const q = g.createRadialGradient(x, y, r * 0.5, x, y, r * 3.4); q.addColorStop(0, glow); q.addColorStop(1, 'transparent'); g.fillStyle = q; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill() }
+  const ground = (g, top, c, s, dot) => { g.fillStyle = c; g.fillRect(0, 410, W, 70); g.fillStyle = top; g.fillRect(0, 410, W, 12); g.fillStyle = dot; for (let i = 0; i < 22; i++) { const x = wrap(i * 47 - s, 1034) - 60; g.fillRect(x, 434 + (i * 37) % 34, 10 + (i % 3) * 8, 5) } }
+  const trees = (g, c, s, far, h) => { g.fillStyle = c; for (let i = -1; i < 10; i++) { const k = Math.floor((s * far) / 100) + i, x = k * 100 - s * far + Math.sin(k * 5.1) * 24, t = h * (0.7 + 0.3 * Math.abs(Math.sin(k * 7.7))); g.beginPath(); for (const [a, b] of [[0, 0.5], [0.25, 0.75], [0.5, 1]]) { g.moveTo(x - 44 * (1.2 - a), 412 - t * a); g.lineTo(x, 412 - t * b); g.lineTo(x + 44 * (1.2 - a), 412 - t * a) } g.fill() } }
+  const SCENES = {
+    sky: (g, t, s) => { sky(g, '#3fa9f5', '#9ad8ff', '#e8f7ff'); orb(g, 660, 90, 34, '#fff3b0', 'rgb(255 240 160/.7)'); clouds(g, 'rgb(255 255 255/.9)', s + t * 14); hills(g, '#8fcf8a', 412, 170, 0.15, s); hills(g, '#5fb368', 412, 100, 0.35, s); ground(g, '#63c24d', '#8a5a33', s, '#744824') },
+    night: (g, t, s) => { sky(g, '#0a0f2c', '#1d2a63', '#4a4b8f'); stars(g, 90, t, s); orb(g, 640, 96, 36, '#f5f0d8', 'rgb(245 240 216/.35)'); hills(g, '#1b2454', 412, 190, 0.12, s); hills(g, '#121a40', 412, 110, 0.3, s); ground(g, '#2c3a78', '#161d42', s, '#222c5c') },
+    space: (g, t, s) => { sky(g, '#05060f', '#0d1030', '#1a0f33'); orb(g, 610, 150, 60, '#5b3fa8', 'rgb(120 80 220/.35)'); g.fillStyle = 'rgb(0 0 0/.35)'; g.beginPath(); g.arc(632, 160, 58, 0, TAU); g.fill(); orb(g, 150, 380, 22, '#d9825a', 'rgb(230 130 80/.2)'); stars(g, 150, t, s + t * 60) },
+    sea: (g, t, s) => { sky(g, '#ff9a62', '#ffc98b', '#ffe9c4'); orb(g, 400, 250, 60, '#fff0c9', 'rgb(255 220 150/.8)'); clouds(g, 'rgb(255 255 255/.55)', s + t * 8); for (let k = 0; k < 4; k++) { g.fillStyle = ['#3f8fb5', '#2f7aa5', '#226491', '#174e7a'][k]; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 10) g.lineTo(x, 290 + k * 46 + Math.sin((x + s * (0.2 + k * 0.25)) / 42 + t * (1 + k * 0.4) + k) * (4 + k * 2)); g.lineTo(W, H); g.fill() } },
+    under: (g, t, s) => { sky(g, '#27a5c9', '#0f6b9c', '#06304f'); g.fillStyle = 'rgb(255 255 255/.07)'; for (let i = 0; i < 6; i++) { const x = i * 160 + Math.sin(t * 0.5 + i) * 30; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 50, 0); g.lineTo(x - 60, H); g.lineTo(x - 160, H); g.fill() } hills(g, '#0a4468', 470, 130, 0.2, s); for (const [a, b, d] of some(16, 8)) { g.strokeStyle = 'rgb(255 255 255/.4)'; g.lineWidth = 1.5; g.beginPath(); g.arc(wrap(a * W - s * 0.2, W) + Math.sin(t * 2 + b * 9) * 6, wrap(b * H - t * (20 + d * 40), H), 2 + d * 6, 0, TAU); g.stroke() } for (let i = 0; i < 14; i++) { const x = wrap(i * 67 - s * 0.6, 940) - 60; g.strokeStyle = i % 2 ? '#1f8f6a' : '#2fae6e'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, H); g.quadraticCurveTo(x + Math.sin(t * 1.4 + i) * 24, 440, x + Math.sin(t * 1.4 + i + 1) * 20, 400 - (i % 4) * 16); g.stroke() } g.fillStyle = '#d9bf86'; g.fillRect(0, 458, W, 22) },
+    forest: (g, t, s) => { sky(g, '#a9dfc9', '#d8f0cf', '#f3f8d8'); orb(g, 180, 100, 30, '#fffbe0', 'rgb(255 250 200/.7)'); trees(g, '#8fc3a5', s, 0.12, 330); trees(g, '#5c9e7c', s, 0.28, 260); trees(g, '#34785a', s, 0.5, 190); ground(g, '#4da34a', '#5e4128', s, '#4a321e') },
+    city: (g, t, s) => { sky(g, '#2b1b5a', '#b0487f', '#ffb070'); orb(g, 560, 270, 64, '#ffe0a0', 'rgb(255 190 110/.7)'); for (const [far, c, h, l] of [[0.12, '#6a3a7c', 230, 0], [0.3, '#31235a', 180, 1]]) for (let i = -1; i < 12; i++) { const w = 84, k = Math.floor((s * far) / w) + i, x = k * w - s * far, t2 = h * (0.5 + 0.5 * Math.abs(Math.sin(k * 3.7 + far * 50))); g.fillStyle = c; g.fillRect(x, 412 - t2, w - 8, t2); if (l) { g.fillStyle = '#ffd98a'; for (let a = 0; a < 4; a++) for (let b = 0; b < t2 / 24 - 1; b++) if (Math.sin(k * 31 + a * 7 + b * 13) > 0.1) g.fillRect(x + 10 + a * 17, 412 - t2 + 12 + b * 24, 8, 11) } } g.fillStyle = '#23203a'; g.fillRect(0, 410, W, 70); g.fillStyle = '#3a3658'; g.fillRect(0, 410, W, 8); g.fillStyle = '#ffd25a'; for (let i = 0; i < 9; i++) g.fillRect(wrap(i * 110 - s, 990) - 90, 444, 54, 6) },
+    desert: (g, t, s) => { sky(g, '#f7a14a', '#ffd08a', '#fff0cf'); orb(g, 620, 110, 44, '#fff6d8', 'rgb(255 240 190/.8)'); hills(g, '#e2a35c', 412, 190, 0.1, s); hills(g, '#cf8a44', 412, 110, 0.28, s); ground(g, '#e8b565', '#c98b45', s, '#b37938') },
+    snow: (g, t, s) => { sky(g, '#7fb5e0', '#c4e2f5', '#f0f8fd'); peaks(g, '#8aa6c4', 412, 260, 0.1, s, '#fff'); peaks(g, '#6b8cb0', 412, 150, 0.22, s, '#f2f8ff'); trees(g, '#3f6a74', s, 0.45, 110); ground(g, '#ffffff', '#d9e8f2', s, '#c4d9e8'); g.fillStyle = '#fff'; for (const [a, b, d] of some(60, 4)) { g.beginPath(); g.arc(wrap(a * W - s * 0.4 + Math.sin(t + a * 9) * 20, W), wrap(b * H + t * (30 + d * 50), H), 1 + d * 2.4, 0, TAU); g.fill() } },
+    candy: (g, t, s) => { sky(g, '#ff9fd2', '#ffd0ea', '#fff4d6'); clouds(g, 'rgb(255 255 255/.85)', s + t * 10); hills(g, '#c9a5f5', 412, 190, 0.14, s); hills(g, '#8fdcc6', 412, 110, 0.32, s); ground(g, '#ff6fae', '#f7c4a0', s, '#ee9fb8') },
+    lava: (g, t, s) => { sky(g, '#1a0508', '#4a0f12', '#b03016'); peaks(g, '#2b0a0d', 412, 260, 0.12, s); peaks(g, '#1c0608', 412, 150, 0.3, s); for (const [a, b, d] of some(30, 6)) { g.fillStyle = `rgb(255 ${120 + d * 110 | 0} 40/${0.3 + d * 0.6})`; g.fillRect(wrap(a * W - s * 0.3 + Math.sin(t * 2 + b * 9) * 14, W), wrap(b * H - t * (30 + d * 60), H), 2 + d * 3, 2 + d * 3) } ground(g, '#ff7a1c', '#31100c', s, '#ff5a14') },
+    road: (g, t, s) => { g.fillStyle = '#4f9d4a'; g.fillRect(0, 0, W, H); g.fillStyle = '#458d41'; for (let i = 0; i < 8; i += 2) g.fillRect(0, wrap(i * 70 + s, 560) - 70, W, 70); for (const [a, b, d] of some(16, 2)) { const l = a < 0.5, x = l ? a * 2 * 100 + 14 : W - (a - 0.5) * 2 * 100 - 14, y = wrap(b * 600 + s, 600) - 60; g.fillStyle = d > 0.5 ? '#2f7a3b' : '#3b8a45'; g.beginPath(); g.arc(x, y, 14 + d * 14, 0, TAU); g.fill() } g.fillStyle = '#3c3f4a'; g.fillRect(140, 0, 520, H); for (let i = 0; i < 16; i++) { const y = wrap(i * 40 + s, 640) - 80; g.fillStyle = i % 2 ? '#e6443a' : '#fff'; g.fillRect(132, y, 10, 40); g.fillRect(658, y, 10, 40) } g.fillStyle = 'rgb(255 255 255/.75)'; for (const x of [270, 400, 530]) for (let i = 0; i < 7; i++) g.fillRect(x - 3, wrap(i * 92 + s, 644) - 92, 6, 46) },
+  }
+  // ---- sound
+  let ac, mute = false
+  const SOUNDS = { coin: ['square', 880, 1320, 0.12], jump: ['sine', 260, 620, 0.16], hit: ['sawtooth', 220, 70, 0.2], boom: ['noise', 0, 0, 0.45], shoot: ['square', 720, 180, 0.1], power: ['triangle', 330, 990, 0.32], win: ['triangle', 523, 1046, 0.5] }
+  const sound = (name) => {
+    if (mute || !ac) return
+    const [kind, f1, f2, long] = SOUNDS[name] ?? SOUNDS.coin, t = ac.currentTime, v = ac.createGain()
+    v.gain.setValueAtTime(0.09, t); v.gain.exponentialRampToValueAtTime(0.0008, t + long); v.connect(ac.destination)
+    let o
+    if (kind === 'noise') { o = ac.createBufferSource(); const b = ac.createBuffer(1, ac.sampleRate * long, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); o.buffer = b }
+    else { o = ac.createOscillator(); o.type = kind; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + long) }
+    o.connect(v); o.start(t); o.stop(t + long)
+  }
+  const pics = new Map()
+  const pic = (e) => { let c = pics.get(e); if (!c) { c = document.createElement('canvas'); c.width = c.height = 160; const q = c.getContext('2d'); q.font = '104px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(e, 80, 86); pics.set(e, c) } return c }
+
+  iris.game = (canvas, game) => {
+    const c = typeof canvas === 'string' ? document.querySelector(canvas) : canvas
+    if (!c) throw new Error(`there is no canvas ${canvas}`)
+    c.style.cssText = 'aspect-ratio:5/3;height:auto;width:min(100%,calc((100vh - 40px)*5/3));margin:auto;outline:0;cursor:pointer'
+    if (innerHeight < 420) c.style.width = '100%'
+    c.tabIndex = 0; c.setAttribute('role', 'img'); c.setAttribute('aria-label', game.title ?? 'Oyun')
+    const g = c.getContext('2d')
+    let state = 'start', best = 0, record = false, why = '', since = 0, bits = [], words = [], shake = 0, flash = 0, flashing = '#fff', clock = 0, timers = {}, shown = 0, anchor = null
+    iris.load({ best: 0 }).then((s) => { best = Number(s.best) || 0 })
+    const keys = new Set(), coarse = matchMedia('(pointer: coarse)').matches
+    const G = {
+      w: W, h: H, W, H, g, t: 0, score: 0, scroll: 0, lives: undefined, px: W / 2, py: H / 2, hit: false, hold: false, left: false, right: false, up: false, down: false,
+      rnd, pick: (l) => l[Math.floor(Math.random() * l.length)], sound,
+      near: (a, b) => !!a && !!b && Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0)) < (a.r ?? 20) + (b.r ?? 20),
+      every(name, s) { const at = timers[name]; if (at === undefined || G.t < at) { timers[name] = G.t; return false } if (G.t - at >= s) { timers[name] = G.t; return true } return false },
+      burst(x, y, colour = '#ffd25a', n = 12) { for (let i = 0; i < Math.min(n, 60) && bits.length < 400; i++) { const a = rnd(TAU), v = rnd(40, 320); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, r: rnd(2, 6), life: 1, d: rnd(1.2, 2.4), colour }) } },
+      shake(n = 4) { shake = Math.max(shake, Math.min(n, 12)) },
+      flash(colour = '#fff') { flash = 0.35; flashing = colour },
+      pop(x, y, text, colour = '#fff') { words.push({ x, y, text: String(text), colour, life: 1 }) },
+      over(text = '') { if (state === 'play') finish('over', text) },
+      win(text = '') { if (state === 'play') finish('won', text) },
+      put(e, x, y, size = 48, o = {}) {
+        g.save(); g.translate(x, y + (o.wobble ? Math.sin(clock * 5 + x * 0.02) * 3 : 0))
+        if (o.shadow) { g.fillStyle = 'rgb(0 0 0/.25)'; g.beginPath(); g.ellipse(0, size * 0.5, size * 0.4, size * 0.1, 0, 0, TAU); g.fill() }
+        if (o.alpha !== undefined) g.globalAlpha = Math.max(0, Math.min(1, o.alpha))
+        if (o.angle) g.rotate(o.angle)
+        if (o.flip) g.scale(-1, 1)
+        const k = size * 1.55; g.drawImage(pic(e), -k / 2, -k / 2, k, k); g.restore()
+      },
+      box(x, y, w, h, colour = '#fff', corner = 0) { g.fillStyle = colour; g.beginPath(); g.roundRect(x, y, Math.max(w, 0), Math.max(h, 0), corner); g.fill() },
+      ball(x, y, r, colour = '#fff') { g.fillStyle = colour; g.beginPath(); g.arc(x, y, Math.max(r, 0), 0, TAU); g.fill() },
+      line(x1, y1, x2, y2, colour = '#fff', width = 3) { g.strokeStyle = colour; g.lineWidth = width; g.lineCap = 'round'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke() },
+      car(x, y, size = 80, colour = '#e8452c', angle = 0) {
+        const k = size / 100; g.save(); g.translate(x, y); g.rotate(angle); g.scale(k, k)
+        G.box(-24, -44, 56, 100, 'rgb(0 0 0/.3)', 16)
+        for (const [a, b] of [[-31, -34], [21, -34], [-31, 18], [21, 18]]) G.box(a, b, 10, 22, '#15161c', 4)
+        G.box(-27, -50, 54, 100, colour, 16); G.box(-27, -50, 54, 100, 'rgb(0 0 0/.12)', 16); G.box(-21, -46, 42, 92, colour, 14)
+        G.box(-20, -20, 40, 20, '#1d2733', 7); G.box(-17, -18, 14, 8, 'rgb(255 255 255/.25)', 4); G.box(-18, 4, 36, 18, 'rgb(255 255 255/.18)', 5); G.box(-18, 28, 36, 11, '#1d2733', 5)
+        for (const a of [-22, 11]) { G.box(a, -50, 11, 7, '#fff6c4', 3); G.box(a, 43, 11, 6, '#b3121d', 3) }
+        g.restore()
+      },
+      text(t, x, y, size = 24, colour = '#fff', align = 'center') {
+        t = String(t ?? '')
+        // The score is shown already.
+        if (painting && y < 100 && /\d/.test(t) && t.includes(String(Math.floor(G.score)))) return
+        g.font = `700 ${size}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; if (colour[0] === '#' && colour.length > 3 && parseInt(colour.slice(1, 3), 16) > 150) { g.strokeStyle = 'rgb(0 0 0/.4)'; g.lineWidth = size / 6; g.strokeText(t, x, y) } g.fillStyle = colour; g.fillText(t, x, y) },
+      bar(x, y, w, share, colour = '#ff5a4a') { G.box(x, y, w, 12, 'rgb(0 0 0/.4)', 6); G.box(x + 2, y + 2, (w - 4) * Math.max(0, Math.min(1, share)), 8, colour, 4) },
+    }
+    let painting = false
+    const own = new Set(Object.keys(G))
+    const begin = () => { for (const k of Object.keys(G)) if (!own.has(k)) delete G[k]; Object.assign(G, { t: 0, score: 0, scroll: 0, lives: undefined, hit: false, hold: false }); timers = {}; bits = []; words = []; shown = 0; record = false; shake = 0; anchor = null; state = 'play'; game.reset?.(G) }
+    const finish = (s, text) => { state = s; why = String(text ?? ''); since = clock; if (s === 'over') { sound('boom'); shake = 9 } else sound('win'); if (G.score > best) { record = best > 0; best = Math.floor(G.score); if (!trying) iris.save({ best }) } }
+    let trying = false
+    const press = () => { if (state === 'play') { G.hit = true; return } if (state === 'start' || clock - since > 0.6) begin() }
+    const DIR = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' }
+    const wake = () => { try { ac ??= new AudioContext(); if (ac.state === 'suspended') void ac.resume() } catch { /* silent then */ } }
+    addEventListener('keydown', (e) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; const d = DIR[e.code]; if (!d && e.code !== 'Space' && e.code !== 'Enter') return; e.preventDefault(); if (e.repeat) return; wake(); if (d) keys.add(d); if (!d || state !== 'play') { if (!d) keys.add('hold'); press() } })
+    addEventListener('keyup', (e) => { const d = DIR[e.code]; if (d) keys.delete(d); else if (e.code === 'Space' || e.code === 'Enter') keys.delete('hold') })
+    addEventListener('blur', () => keys.clear())
+    const at = (e) => { const r = c.getBoundingClientRect(); G.px = ((e.clientX - r.left) / r.width) * W; G.py = ((e.clientY - r.top) / r.height) * H }
+    let finger = false
+    c.addEventListener('pointerdown', (e) => { e.preventDefault(); wake(); at(e); c.focus({ preventScroll: true }); try { c.setPointerCapture(e.pointerId) } catch { /* old pointer */ } finger = true; anchor = { x: G.px, y: G.py }; press() })
+    c.addEventListener('pointermove', (e) => at(e))
+    for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { finger = false; anchor = null })
+    c.style.touchAction = 'none'
+    if (coarse && game.touch === 'pad') {
+      const row = document.createElement('div'); row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;touch-action:none;user-select:none'
+      row.innerHTML = [['left', '◀'], ['right', '▶'], ['up', '▲'], ['down', '▼'], ['hold', '●']].map(([k, t]) => `<button data-k="${k}" aria-label="${k}" style="flex:1;min-height:56px;font-size:20px">${t}</button>`).join('')
+      for (const b of row.children) { b.onpointerdown = (e) => { e.preventDefault(); wake(); keys.add(b.dataset.k); if (b.dataset.k === 'hold' || state !== 'play') press() }; for (const n of ['onpointerup', 'onpointercancel', 'onpointerleave']) b[n] = () => keys.delete(b.dataset.k) }
+      c.after(row)
+    }
+    const step = (dt) => {
+      G.hold = finger || keys.has('hold')
+      for (const d of ['left', 'right', 'up', 'down']) G[d] = keys.has(d)
+      // A finger that drags is also the arrows: from where it went down.
+      if (finger && anchor && game.touch !== 'tap' && coarse) { const x = G.px - anchor.x, y = G.py - anchor.y; if (x < -18) G.left = true; if (x > 18) G.right = true; if (y < -18) G.up = true; if (y > 18) G.down = true; anchor.x += Math.sign(x) * Math.max(Math.abs(x) - 60, 0); anchor.y += Math.sign(y) * Math.max(Math.abs(y) - 60, 0) }
+      G.t += dt; game.step?.(G, dt); G.hit = false
+      if (!Number.isFinite(G.score)) throw new Error('G.score is not a number any more')
+    }
+    const age = (dt) => { for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 500 * dt; b.life -= b.d * dt } bits = bits.filter((b) => b.life > 0); for (const w of words) { w.y -= 60 * dt; w.life -= dt * 1.1 } words = words.filter((w) => w.life > 0); shake = Math.max(0, shake - dt * 26); flash = Math.max(0, flash - dt * 1.4); shown += (G.score - shown) * Math.min(1, dt * 12) }
+    const card = (big, lines, colour) => {
+      g.fillStyle = 'rgb(6 8 18/.58)'; g.fillRect(0, 0, W, H)
+      const k = Math.min((clock - since) / 0.45, 1), e = 1 - (1 - k) ** 3
+      g.save(); g.translate(W / 2, 178); g.scale(0.7 + 0.3 * e, 0.7 + 0.3 * e); g.globalAlpha = e
+      let size = 68; g.font = `800 ${size}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`; size = Math.min(size, (size * 720) / Math.max(g.measureText(big).width, 1)); G.text(big, 0, 0, size, colour); g.restore()
+      lines.forEach(([t, s, col], i) => { let z = s; g.font = `700 ${z}px "Segoe UI",sans-serif`; z = Math.min(z, (z * 720) / Math.max(g.measureText(t).width, 1)); G.text(t, W / 2, 250 + i * 44, z, col) })
+    }
+    const paint = () => {
+      g.save(); if (shake > 0.1) g.translate(rnd(-shake, shake), rnd(-shake, shake))
+      const scene = SCENES[game.scene]
+      if (scene) { g.save(); scene(g, clock, G.scroll || 0); g.restore() } else { g.fillStyle = typeof game.scene === 'string' && /^(#|rgb|hsl)/.test(game.scene) ? game.scene : '#16213a'; g.fillRect(-12, -12, W + 24, H + 24) }
+      if (state !== 'start' || game.reset) { painting = true; g.save(); game.draw?.(G, g); g.restore(); painting = false }
+      g.globalAlpha = 1
+      for (const b of bits) { g.globalAlpha = Math.min(1, b.life * 1.6); g.fillStyle = b.colour; g.beginPath(); g.arc(b.x, b.y, b.r * (0.4 + 0.6 * b.life), 0, TAU); g.fill() }
+      g.globalAlpha = 1
+      for (const w of words) { g.globalAlpha = Math.min(1, w.life * 2); G.text(w.text, w.x, w.y, 26 * (1 + Math.max(0, w.life - 0.85) * 3), w.colour) }
+      g.globalAlpha = 1
+      if (flash > 0) { g.globalAlpha = flash; g.fillStyle = flashing; g.fillRect(0, 0, W, H); g.globalAlpha = 1 }
+      g.restore()
+      if (state === 'play') { G.text(String(Math.round(shown)), 24, 34, 34, '#ffffff', 'left'); if (best) G.text(`Rekor ${best}`, W - 22, 32, 18, '#ffffff', 'right'); if (Number.isFinite(G.lives)) for (let i = 0; i < Math.min(G.lives, 8); i++) G.put('❤️', 36 + i * 30, 72, 22) }
+      else if (state === 'start') { card(game.title ?? '', [[game.how ?? '', 22, '#e6e9f5'], [coarse ? 'Başlamak için dokun' : 'Başlamak için boşluğa bas ya da tıkla', 24, '#ffd25a']], '#ffffff') }
+      else card(state === 'won' ? 'Kazandın!' : 'Bitti', [[why || `${Math.floor(G.score)} puan`, 30, '#ffffff'], [record ? 'Yeni rekor!' : why ? `${Math.floor(G.score)} puan, rekor ${best}` : `Rekor ${best}`, 22, record ? '#ffd25a' : '#e6e9f5'], [coarse ? 'Tekrar için dokun' : 'Tekrar için boşluğa bas ya da tıkla', 22, '#ffd25a']], state === 'won' ? '#9dffb0' : '#ff9a8a')
+    }
+    // The world is already there behind the title.
+    begin(); state = 'start'
+    iris.stage(c, (_g, w, h, dt) => {
+      g.save(); g.scale(w / W, h / H)
+      clock += dt
+      if (!trying && state === 'play') step(dt); else if (state === 'start') G.scroll += dt * 20
+      age(dt); paint(); g.restore()
+    })
+    // Whether it works: played for a while by someone who presses anything.
+    window.irisGameTry = () => {
+      trying = mute = true
+      const keep = best
+      try {
+        begin()
+        let idle = 0
+        for (let i = 0; i < 240 && state === 'play'; i++) { step(1 / 60); age(1 / 60); idle = G.t }
+        if (state !== 'play' && idle < 1.2) return `the game is over after ${idle.toFixed(1)} seconds without doing anything; nobody can react so fast`
+        for (let r = 0; r < 4; r++) { begin(); for (let i = 0; i < 1500 && state === 'play'; i++) { if (i % 14 === 0) { keys.clear(); for (const d of ['left', 'right', 'up', 'down', 'hold']) if (Math.random() < 0.35) keys.add(d); G.px = rnd(W); G.py = rnd(H); finger = Math.random() < 0.4; anchor = null } G.hit = i % 9 === 0; step(1 / 60); age(1 / 60); if (i % 30 === 0) paint() } paint() }
+        return ''
+      } catch (e) { return `error while playing: ${e.message}` } finally { keys.clear(); finger = false; best = keep; trying = mute = false; begin(); state = 'start' }
+    }
+  }
+})()

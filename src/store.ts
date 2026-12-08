@@ -25,6 +25,14 @@ export type Ask = { title: string; detail?: string; code?: string; removed?: str
 export type Asking = Ask & { answer: (yes: boolean, always?: boolean) => void }
 export type View = 'chat' | 'mail' | 'calendar' | 'school' | 'you' | 'memory' | 'plan' | 'settings'
 
+export type Meet = {
+  code: string
+  called: string
+  friends: { id: string; name: string; here: boolean }[]
+  asks: { id: string; name: string }[]
+  guests: { id: number; name: string; note: string; wear: string }[]
+  away: { id: number; name: string; state: string; reply: string }[]
+}
 export type State = {
   loaded: boolean
   view: View
@@ -55,6 +63,8 @@ export type State = {
   /** It was called by its name: the talk ends by itself. */
   woken: boolean
   voiceNow: { mode: string; heard: string; said: string } | null
+  /** Friends and visits, as the server last told. */
+  meet: Meet | null
   /** Why it cannot listen for its name. */
   wakeBad: string
   events: Event[]
@@ -74,7 +84,7 @@ export type State = {
 const EMPTY_LIFE: Life = { cards: [], exams: [], goals: [], days: {}, wear: '' }
 
 let state: State = {
-  loaded: false, view: 'chat', chats: [], current: 'main', messages: {}, running: {}, errors: {}, asking: null, asks: {}, pending: {}, works: [], watches: [], news: [], browsing: null, draft: '', filesAllowed: false, mailAllowed: false, memory: [], tasks: [], jobs: [], talking: false, woken: false, voiceNow: null, wakeBad: '', events: [], calendarVersion: 0, life: EMPTY_LIFE, focus: null, film: null, review: false,
+  meet: null, loaded: false, view: 'chat', chats: [], current: 'main', messages: {}, running: {}, errors: {}, asking: null, asks: {}, pending: {}, works: [], watches: [], news: [], browsing: null, draft: '', filesAllowed: false, mailAllowed: false, memory: [], tasks: [], jobs: [], talking: false, woken: false, voiceNow: null, wakeBad: '', events: [], calendarVersion: 0, life: EMPTY_LIFE, focus: null, film: null, review: false,
   settings: { quietFrom: '22:30', quietTo: '08:00', perDay: 3, hush: [], rules: { browser: 'ask', mail: 'ask', calendar: 'allow', documents: 'allow' }, wishes: '', sites: {}, mailWatch: false, met: false, nick: '', look: 'kor', rail: true, pulse: 0, pulsePrint: '', phone: '', phoneYes: false, habitAt: 0, learns: true, learned: 0, name: '', provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', screen: 'ask', style: '', ready: false, mail: 'iris', calendar: 'iris', calendarView: 'week', background: true, autostart: true, toldHidden: false, proactive: true, unread: 0, own: '', voice: 'Kore', voiceAllowed: false, island: true, pet: true, wake: false },
   workspace: null, workshopOpen: false, wsVersion: 0,
 }

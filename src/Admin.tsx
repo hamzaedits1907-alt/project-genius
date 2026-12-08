@@ -1,6 +1,7 @@
 // The owner's panel. It only shows and asks; whether someone may, the database decides on every call.
-import { Activity, Ban, Bell, Bug, Check, Copy, DoorClosed, Inbox, KeyRound, ScrollText, Search, SlidersHorizontal, Trash2, Users, X } from 'lucide-react'
+import { Activity, Ban, Bell, Bug, Check, Copy, DoorClosed, Heart, Inbox, KeyRound, ScrollText, Search, SlidersHorizontal, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { PROVIDERS, type ProviderId } from './ai'
 import { Aperture } from './Aperture'
 import { hello, inWords, rpc, signOut, useCloud } from './cloud'
 import { Door, SignedInAs, SignIn } from './Gate'
@@ -284,8 +285,44 @@ function ConfigPage() {
 }
 
 const DID: Record<string, (d: Record<string, any>) => string> = {
-  set: (d) => `${(d.people ?? []).join(', ')}: ${d.state ? STATE[d.state as State] : 'not ya da sınır değişti'}`, wipe: (d) => `${d.person} verisi silindi`, code: (d) => `${d.codes?.length ?? 0} davet kodu yapıldı`, uncode: (d) => `${d.code} kodu silindi`, config: (d) => `Ayar: ${Object.entries(d).map(([k, v]) => `${k} = ${v}`).join(', ')}`, tell: (d) => `Duyuru: ${d.title}`, untell: () => 'Duyuru silindi', answer: (d) => (d.answer ? 'Mesaja cevap verildi' : 'Mesaj kapatıldı ya da açıldı'), 'errors-done': () => 'Hatalar kapatıldı',
+  set: (d) => `${(d.people ?? []).join(', ')}: ${d.state ? STATE[d.state as State] : 'not ya da sınır değişti'}`, wipe: (d) => `${d.person} verisi silindi`, code: (d) => `${d.codes?.length ?? 0} davet kodu yapıldı`, uncode: (d) => `${d.code} kodu silindi`, 'family-key': (d) => `Aile anahtarı kondu: ${d.model}`, 'family-unkey': () => 'Aile anahtarı silindi', 'family-member': (d) => `${d.person} ${d.on ? 'aileye eklendi' : 'aileden çıkarıldı'}`, config: (d) => `Ayar: ${Object.entries(d).map(([k, v]) => `${k} = ${v}`).join(', ')}`, tell: (d) => `Duyuru: ${d.title}`, untell: () => 'Duyuru silindi', answer: (d) => (d.answer ? 'Mesaja cevap verildi' : 'Mesaj kapatıldı ya da açıldı'), 'errors-done': () => 'Hatalar kapatıldı',
 }
+type Family = { key: { provider: string; model: string; end: string; made: string } | null; people: { id: string; email: string; family: boolean }[] }
+const kin = <T,>(what: string, p: Record<string, unknown> = {}) => rpc<T>('iris_family_admin', { p_what: what, p })
+function FamilyPage() {
+  const [f, setF] = useState<Family | null>(null)
+  const [edit, setEdit] = useState(false)
+  const [provider, setProvider] = useState<ProviderId>('nvidia')
+  const [model, setModel] = useState<string>(PROVIDERS[0].models[0])
+  const [key, setKey] = useState('')
+  const again = useCallback(() => void kin<Family>('get').then(setF, (e) => shout(inWords(e))), [])
+  useEffect(again, [again])
+  if (!f) return <Wait />
+  const models = PROVIDERS.find((p) => p.id === provider)!.models
+  const save = () => void act(() => kin('key', { provider, model: model.trim(), key: key.trim() }), 'Kaydedildi.').then((ok) => { if (ok) { setKey(''); setEdit(false); again() } })
+  return (
+    <>
+      <header><h1>Aile</h1></header>
+      <p className="lead">Buraya bir anahtar koyarsın, seçtiğin kişiler hiçbir şey ayarlamadan Iris'i kullanır. Anahtarı kimse göremez, sen de bir daha göremezsin. Kullandıkları senin hesabından gider.</p>
+      {f.key && !edit ? (
+        <div className="row"><span><b>{PROVIDERS.find((p) => p.id === f.key!.provider)?.name ?? f.key.provider}</b>, {f.key.model}, sonu …{f.key.end}</span>
+          <button onClick={() => { setProvider(f.key!.provider as ProviderId); setModel(f.key!.model); setEdit(true) }}>Değiştir</button>
+          <Sure sure="Sil, emin misin?" go={() => void act(() => kin('unkey'), 'Silindi.').then(again)}>Anahtarı sil</Sure></div>
+      ) : (
+        <form className="form" autoComplete="off" onSubmit={(e) => { e.preventDefault(); save() }}>
+          <label>Hangi yapay zekâ<select value={provider} onChange={(e) => { const id = e.target.value as ProviderId; setProvider(id); setModel(PROVIDERS.find((p) => p.id === id)!.models[0]) }}>{PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label>Model<input list="family-models" required value={model} onChange={(e) => setModel(e.target.value)} /></label>
+          <datalist id="family-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
+          <label>Anahtar<input type="password" autoComplete="off" value={key} required={f.key?.provider !== provider} minLength={10} onChange={(e) => setKey(e.target.value)} placeholder={f.key?.provider === provider ? 'Boş bırakırsan eskisi kalır' : 'Yapıştır'} /></label>
+          <div className="row"><button className="primary">Kaydet</button>{f.key && <button type="button" onClick={() => setEdit(false)}>Vazgeç</button>}</div>
+        </form>
+      )}
+      <h2>Kimler kullansın?</h2>
+      {f.people.length ? f.people.map((p) => <label className="switch" key={p.id}><input type="checkbox" checked={p.family} onChange={(e) => { const on = e.target.checked; void act(() => kin('member', { id: p.id, on }), on ? 'Aileye eklendi.' : 'Aileden çıkarıldı.').then(again) }} /><span>{p.email}</span></label>) : <p className="none">Önce Kişiler sayfasından birini içeri al.</p>}
+    </>
+  )
+}
+
 function LogPage() {
   const [log] = useData<Log[]>('log')
   return <><header><h1>Kayıt</h1></header><p className="lead">Bu panelde yapılan her değişiklik.</p>{!log ? <Wait /> : !log.length ? <p className="none">Henüz yok.</p> : <ul className="list">{log.map((l) => <li key={l.id}><span>{DID[l.what]?.(l.detail) ?? l.what}</span><small>{l.email}, {date(l.at)}</small></li>)}</ul>}</>
@@ -293,8 +330,8 @@ function LogPage() {
 
 const Wait = () => <div className="admin-wait"><Aperture size={40} busy /></div>
 
-type Page = 'home' | 'people' | 'codes' | 'news' | 'inbox' | 'errors' | 'config' | 'log'
-const PAGES: [Page, string, typeof Users][] = [['home', 'Genel bakış', Activity], ['people', 'Kişiler', Users], ['codes', 'Davet kodları', KeyRound], ['news', 'Duyurular', Bell], ['inbox', 'Gelen kutusu', Inbox], ['errors', 'Hatalar', Bug], ['config', 'Ayarlar', SlidersHorizontal], ['log', 'Kayıt', ScrollText]]
+type Page = 'home' | 'people' | 'family' | 'codes' | 'news' | 'inbox' | 'errors' | 'config' | 'log'
+const PAGES: [Page, string, typeof Users][] = [['home', 'Genel bakış', Activity], ['people', 'Kişiler', Users], ['family', 'Aile', Heart], ['codes', 'Davet kodları', KeyRound], ['news', 'Duyurular', Bell], ['inbox', 'Gelen kutusu', Inbox], ['errors', 'Hatalar', Bug], ['config', 'Ayarlar', SlidersHorizontal], ['log', 'Kayıt', ScrollText]]
 
 export function Admin() {
   const user = useCloud((c) => c.user)
@@ -313,7 +350,7 @@ export function Admin() {
   return (
     <div className="admin">
       <nav aria-label="Yönetim"><a className="brand" href="/app/"><Aperture size={26} />Iris</a>{PAGES.map(([p, t, Icon]) => <button key={p} aria-current={page === p} onClick={() => go(p)}><Icon size={18} strokeWidth={1.75} /><span>{t}</span></button>)}<span className="grow" /><small>{user.email}</small><button onClick={signOut}><span>Çıkış yap</span></button></nav>
-      <main key={page + (filter ?? '')}>{page === 'home' ? <HomePage go={go} /> : page === 'people' ? <PeoplePage first={filter} /> : page === 'codes' ? <CodesPage /> : page === 'news' ? <NewsPage /> : page === 'config' ? <ConfigPage /> : page === 'log' ? <LogPage /> : <InboxPage errors={page === 'errors'} />}</main>
+      <main key={page + (filter ?? '')}>{page === 'home' ? <HomePage go={go} /> : page === 'people' ? <PeoplePage first={filter} /> : page === 'family' ? <FamilyPage /> : page === 'codes' ? <CodesPage /> : page === 'news' ? <NewsPage /> : page === 'config' ? <ConfigPage /> : page === 'log' ? <LogPage /> : <InboxPage errors={page === 'errors'} />}</main>
       {said && <div className="toast" role="status">{said}</div>}
     </div>
   )

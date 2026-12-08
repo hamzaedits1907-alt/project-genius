@@ -94,18 +94,25 @@ export function applyChunk(msg: Msg, json: string): void {
   }
 }
 
-/** Models sometimes write <draw title="..."> into their answer instead of calling the tool. Then nothing would be seen. Only what merely shows something. */
+/** What may be done when a model only wrote the call into its answer: looking things up and showing, nothing that changes or sends anything. */
+const HARMLESS = /^(draw|make_app|make_image|simulate|weather|web_search|read_page|calculate|currency|recall|remember|review|list_events)$/
+/** Models sometimes write <weather place="..."/> into their answer instead of calling the tool. Then nothing would happen. */
 export function takeWritten(msg: Msg, tools: { function: { name: string } }[]): void {
   if (msg.tool_calls?.length || typeof msg.content !== 'string') return
-  const m = msg.content.match(/<(draw|make_app|make_image|simulate)\s+((?:[\w-]+\s*=\s*"[^"]*"\s*)+)\/?>/)
-  if (!m || !tools.some((t) => t.function.name === m[1]) || (msg.content.slice(0, m.index).match(/```/g)?.length ?? 0) % 2) return
+  const names = tools.map((t) => t.function.name).filter((n) => HARMLESS.test(n))
+  if (!names.length) return
+  const m = msg.content.match(new RegExp(`<(${names.join('|')})\\s+((?:[\\w-]+\\s*=\\s*"[^"]*"\\s*)+)/?>`))
+  if (!m || (msg.content.slice(0, m.index).match(/```/g)?.length ?? 0) % 2) return
   const args = Object.fromEntries([...m[2].matchAll(/([\w-]+)\s*=\s*"([^"]*)"/g)].map((x) => [x[1], x[2].replace(/&quot;/g, '"').replace(/&amp;/g, '&')]).filter(([k]) => k !== 'ready' && k !== 'change'))
   msg.tool_calls = [{ id: crypto.randomUUID(), type: 'function', function: { name: m[1], arguments: JSON.stringify(args) } }]
   // What comes after speaks of something that is not there yet; it is said again once it is.
   msg.content = msg.content.slice(0, m.index).trim() || null
 }
 
-type Request = { /** A job: all of it is sent. */ whole?: boolean; /** Answer at once, without long thinking. */ quick?: boolean; /** The answer may be very long. */ long?: boolean; id: string; provider: ProviderId; model: string; system: string; messages: Msg[]; tools: unknown[]; onUpdate: (m: Msg) => void }
+/** Asked about the world as it is now: what a model learned long ago is not good enough. */
+export const mustLookUp = (t: string) => /(en|şu an(da)?( ki)?)\s*(güncel|son çıkan|yeni)(?!den)|güncel|son (sürüm|model|haber|dakika|durum|versiyon)|şu anki|internetten (bak|araştır|bul)|\b(araştır|googlela)|fiyatı? (ne|kaç)|kaç (lira|tl|euro|dolar)a?\s*(satıl|\?|$)|(çıktı|yayınlandı|açıklandı) mı|ne zaman (çık|yayınlan)|kim kazandı|maç(ı|ın)? (kaç|skor|sonu)/i.test(t)
+
+type Request = { /** The tool it has to begin with. */ must?: string; /** A job: all of it is sent. */ whole?: boolean; /** Answer at once, without long thinking. */ quick?: boolean; /** The answer may be very long. */ long?: boolean; id: string; provider: ProviderId; model: string; system: string; messages: Msg[]; tools: unknown[]; onUpdate: (m: Msg) => void }
 
 const busy = (e: string) => /HTTP (404|408|429|5\d\d)|timeout|timed out|error sending|high demand|overloaded/i.test(e)
 
@@ -127,8 +134,10 @@ export async function ask(r: Request): Promise<Msg> {
         stream: true,
         messages: [{ role: 'system', content: r.system }, ...forModel(r.messages, r.provider, undefined, r.whole)],
         ...(r.tools.length ? { tools: r.tools } : {}),
+        ...(r.must ? { tool_choice: { type: 'function', function: { name: r.must } } } : {}),
       }
       if (r.provider === 'nvidia' || r.provider === 'anthropic') body.max_tokens = r.long ? 16384 : 8192
+      if (r.provider === 'nvidia') body.temperature = 0.4 // less chance: fewer invented words
       if (r.quick && r.provider === 'nvidia') body.chat_template_kwargs = { enable_thinking: false }
       await host.aiStream(r.id, r.provider, body, (json) => {
         alive = true

@@ -2,6 +2,7 @@ import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Body } from './Body'
 import { cut } from './cut'
+import { Friends } from './Friends'
 import { addDays, day, weekStart } from './events'
 import { addGoal, levelAt, mark, needs, saveLife, streak, today, WEAR, xp } from './life'
 import { patch, useIris } from './store'
@@ -47,6 +48,7 @@ export function YouPage() {
         ))}
       </ul>
       {!life.goals.length && <p className="none">Sayı yazarsan hedef olur, yazmazsan her gün işaretlediğin bir alışkanlık.</p>}
+      <Friends />
       <button className="quiet" style={{ justifySelf: 'start' }} onClick={() => cut(() => patch({ view: 'memory' }))}>Iris'in senin hakkında bildikleri</button>
     </section>
   )

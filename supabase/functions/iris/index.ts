@@ -24,7 +24,15 @@ async function use(req: Request, kind: string) {
   })
   const b = await r.json().catch(() => ({}))
   if (!r.ok) throw new No(b.message === 'locked' ? 403 : 401, b.message === 'locked' ? 'locked' : 'signed-out')
-  if (!b.ok) throw new No(429, b.why)
+  if (!b.ok) throw new No(b.why === 'no-key' ? 402 : 429, b.why)
+  return b as { family?: boolean }
+}
+
+/** The owner's key for the family. Only this function's own role can read it. */
+async function family(): Promise<{ provider: string; model: string; key: string } | undefined> {
+  const role = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/iris_family?select=provider,model,key`, { headers: { apikey: role, authorization: `Bearer ${role}` } })
+  return r.ok ? (await r.json())[0] : undefined
 }
 
 async function get(raw: string, init: RequestInit = {}): Promise<{ url: string; status: number; type: string; body: string }> {
@@ -81,13 +89,23 @@ Deno.serve(async (req) => {
     if (what === 'ai' || what === 'image') {
       const provider = what === 'image' ? 'nvidia' : String(a.provider)
       if (!Object.hasOwn(ENDPOINT, provider)) throw new No(400, 'unknown provider')
-      const key = own || (provider === 'nvidia' ? Deno.env.get('IRIS_NVIDIA_KEY') : '')
-      if (!key) throw new No(402, 'no-key')
-      if (!own && what === 'ai') {
-        if (!SHARED.test(String(a.body?.model))) throw new No(402, 'no-key')
-        a.body = { model: a.body.model, messages: a.body.messages, tools: a.body.tools, chat_template_kwargs: a.body.chat_template_kwargs, stream: true, max_tokens: Math.min(Number(a.body.max_tokens) || 8192, 16384) }
+      let key = own ?? ''
+      if (!own) {
+        const kin = (await use(req, 'ai')).family ? await family() : undefined
+        if (kin?.provider === provider) {
+          key = kin.key
+          // Theirs is the model the owner chose, whatever they ask for.
+          if (what === 'ai') a.body = { ...a.body, model: kin.model }
+        } else if (provider === 'nvidia') {
+          key = Deno.env.get('IRIS_NVIDIA_KEY') ?? ''
+          if (what === 'ai' && !SHARED.test(String(a.body?.model))) throw new No(402, 'no-key')
+        }
+        if (what === 'ai') {
+          const b = a.body
+          a.body = { model: b.model, messages: b.messages, tools: b.tools, tool_choice: b.tool_choice, temperature: b.temperature, chat_template_kwargs: b.chat_template_kwargs, reasoning_effort: b.reasoning_effort, stream: true, [b.max_completion_tokens ? 'max_completion_tokens' : 'max_tokens']: Math.min(Number(b.max_completion_tokens ?? b.max_tokens) || 8192, 16384) }
+        }
       }
-      if (!own) await use(req, 'ai')
+      if (!key) throw new No(402, 'no-key')
       await use(req, what === 'image' ? 'image' : 'own')
       const r = await fetch(what === 'image' ? 'https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell' : ENDPOINT[provider], {
         method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(what === 'image' ? { prompt: String(a.prompt).slice(0, 2000) } : a.body),

@@ -2,7 +2,7 @@
 <html lang="tr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<style>
+<style id="iris-style">
 :root { --bg: #121213; --card: #1c1c1f; --lift: #2a2a2e; --line: rgb(243 241 236 / .1); --text: #f3f1ec; --soft: #b3b0a9; --muted: #8b8881; --accent: #ff5b2e; --on-accent: #1c0700; --blue: #7db4ff; --green: #7fd6a0; --yellow: #f2c14e; --red: #ff8a80; --ease: cubic-bezier(.16, 1, .3, 1); color-scheme: dark; accent-color: var(--accent); }
 * { box-sizing: border-box; }
 html { background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--lift) transparent; }
@@ -55,10 +55,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
     const wait = (ms) => new Promise((r) => setTimeout(r, ms))
     if (!document.body.innerText.trim() && !document.querySelector('canvas,svg,button')) return post({ tried: 'nothing is to be seen' })
     const blank = () => [...document.querySelectorAll('canvas')].some((c) => { try { if (!c.width || !c.height) return true; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let k = 4; k < d.length; k += 4) if (d[k] !== d[0] || d[k + 1] !== d[1] || d[k + 3] !== d[3]) return false; return true } catch { return false } })
+    if (!document.getElementById('iris-style')) { const wide = document.documentElement.scrollWidth - innerWidth; if (wide > 24) return post({ tried: `it is ${wide}px wider than the window, so it scrolls sideways; find what is too wide and make it fit` }) }
     if (blank()) return post({ tried: 'a canvas is empty before anything is pressed; draw the scene and how to start at once' })
-    if (document.body.scrollHeight > 1500) return post({ tried: 'it is far too tall: a canvas probably grows by itself, or there is too much; use iris.stage and set no canvas height' })
+    if (document.getElementById('iris-style') && document.body.scrollHeight > 1500) return post({ tried: 'it is far too tall: a canvas probably grows by itself, or there is too much; use iris.stage and set no canvas height' })
     for (const i of [...document.querySelectorAll('input[type=range]')].slice(0, 10)) { i.value = (Number(i.min || 0) + Number(i.max || 100)) / 2; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })) }
     for (const b of [...document.querySelectorAll('button')].slice(0, 8)) { if (b.isConnected && !b.disabled) { b.click(); await wait(120) } }
+    if (window.irisGameTry) { const bad = window.irisGameTry(); if (bad) return post({ tried: bad }) }
     await wait(500)
     post({ tried: blank() ? 'a canvas stays empty, even after pressing every button; draw something at once, also before the start' : 'ok' })
   })
@@ -138,10 +140,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
   window.alert = toast
   window.confirm = () => true
   addEventListener('submit', (e) => e.preventDefault(), true)
-  addEventListener('click', (e) => { if (e.target.closest?.('a[href]')) e.preventDefault() }, true)
-  addEventListener('DOMContentLoaded', () => { new ResizeObserver(() => post({ height: Math.ceil(Math.max(document.body.getBoundingClientRect().height, document.body.scrollHeight)) + 1 })).observe(document.body) })
+  addEventListener('click', (e) => { const a = e.target.closest?.('a[href]'); if (!a) return; e.preventDefault(); const to = a.getAttribute('href'); if (to === '#') scrollTo({ top: 0, behavior: 'smooth' }); else if (to[0] === '#') document.getElementById(decodeURIComponent(to.slice(1)))?.scrollIntoView({ behavior: 'smooth' }) }, true)
+  addEventListener('DOMContentLoaded', () => { if (!document.getElementById('iris-style')) return post({ site: true }); new ResizeObserver(() => post({ height: Math.ceil(Math.max(document.body.getBoundingClientRect().height, document.body.scrollHeight)) + 1 })).observe(document.body) })
   addEventListener('load', () => post({ ready: true, empty: !document.body.innerText.trim() && !document.querySelector('canvas,svg,button') }))
 })()
 </script>
+<!--GAME-->
 <body><!--APP--></body>
 </html>

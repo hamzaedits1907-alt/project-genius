@@ -1,10 +1,12 @@
-import { ask, imagesOf, PROVIDERS, textOf, type Call, type Msg, type Part } from './ai'
+import { ask, imagesOf, mustLookUp, PROVIDERS, textOf, type Call, type Msg, type Part } from './ai'
 import { host } from './host'
 import { comesToMind, learnSoon, notesFor } from './memory'
 import { systemPrompt } from './persona'
 import { editChat, getState, isWork, MAIN, newChat, openChat, patch, setMessages } from './store'
 import { hasRead, runTool, toolSpecs, type Place } from './tools'
 
+const FAR = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|\bçince|\bjapon|\bkore|kanji|hiragana/i
+const FAR_ALL = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+/g
 const MAX_STEPS = 30
 const MAX_WORK = 60
 /** Says that it is on it. */
@@ -42,9 +44,6 @@ function hurry(id: string, step: number): string {
 
 /** What can be looked up side by side. */
 const READS = /^(web_search|read_page|weather|currency|calculate)$/
-
-/** Talk and small errands need no long thinking, and waiting for it is what feels slow. */
-export const easy = (t: string) => t.length < 240 && !/\d\s*[-+*/^=x×÷]\s*\d|çöz|hesapla|kanıtla|ispat|neden|niye|nasıl çalış|açıkla|karşılaştır|analiz|düşün|planla|kod|program yaz|matematik|fizik|kimya|soru|problem|denklem|yüzde|ne kadar|kaç|çiz|göster|3d|grafik|resim|şema|oyun|uygulama|kaydet|takip|araştır|hatırlat|haber ver/i.test(t)
 
 /** A question in a picture: it is read out first, because the model that sees is not the one that thinks best. */
 const PUZZLE = /çöz|soru|ipucu|kontrol|doğru mu|ödev|test|kart/i
@@ -100,7 +99,8 @@ export async function send(chatId: string | null, text: string, images: string[]
         id: request,
         provider: s.settings.provider,
         model,
-        quick: how.spoken || isWork(id) || (place !== 'workshop' && !how.files?.length && !images.length && easy(text)),
+        quick: how.spoken,
+        must: step === 0 && !how.wake && !how.bare && !isWork(id) && place !== 'workshop' && text.length < 300 && mustLookUp(text) ? 'web_search' : undefined,
         system: systemPrompt({ ...s, memory: notesFor(s.memory, text) }, place, !!how.spoken) + mind + (isWork(id) ? hurry(id, step) : ''),
         messages: msgs,
         whole: isWork(id),
@@ -111,6 +111,8 @@ export async function send(chatId: string | null, text: string, images: string[]
           how.onText?.(String(m.content ?? ''))
         },
       })
+      // Now and then a word of another script slips in.
+      if (typeof answer.content === 'string' && !FAR.test(msgs.slice(-8).map(textOf).join(' '))) answer.content = answer.content.replace(FAR_ALL, '') || null
       keep(answer)
       if (!answer.tool_calls?.length) {
         if (getState().pending[id]?.length) continue

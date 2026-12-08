@@ -1,8 +1,8 @@
-import { Maximize2, Minimize2, RotateCcw } from 'lucide-react'
+import { Download, Maximize2, Minimize2, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { host, inApp, onWeb } from '../host'
 import { patch } from '../store'
-import { appUrl, BOX, pageOf } from './builder'
+import { alone, appUrl, BOX, isSite, pageOf } from './builder'
 
 /** A small app in the conversation. It runs in a box: no network, no access to Iris, only these four messages. */
 export function MiniApp({ id, title }: { id: string; title: string }) {
@@ -19,6 +19,7 @@ export function MiniApp({ id, title }: { id: string; title: string }) {
       const m = e.data?.iris
       if (!m) return
       if (m.ready) void host.load(`state-${id}`).then((s) => frame.current?.contentWindow?.postMessage({ irisState: s ? JSON.parse(s) : null }, '*')).catch(() => {})
+      if (m.site) setHeight(640)
       if (Number.isFinite(m.height)) setHeight(Math.min(Math.max(m.height, 120), 1100))
       if (typeof m.error === 'string') setError(m.error.slice(0, 300))
       // Only into the message box: the person sends it, not the app.
@@ -39,6 +40,7 @@ export function MiniApp({ id, title }: { id: string; title: string }) {
     <figure className={full ? 'visual mini full' : 'visual mini'}>
       <figcaption>
         <span>{title}</span>
+        {html && isSite(html) && <button className="icon" aria-label="İndir" title="Siteyi indir" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([alone(html, title)], { type: 'text/html' })); a.download = `${title.replace(/[^\p{L}\p{N} ]/gu, '').trim() || 'site'}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }}><Download size={16} /></button>}
         <button className="icon" aria-label="Baştan başlat" title="Baştan başlat" onClick={() => { setError(''); setRun(run + 1) }}><RotateCcw size={16} /></button>
         <button className="icon" aria-label={full ? 'Küçült' : 'Büyüt'} title={full ? 'Küçült' : 'Büyüt'} onClick={() => setFull(!full)}>{full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
       </figcaption>

@@ -39,6 +39,10 @@ export class Pet {
   private hadMusic = false
   private wasBusy = false
   private placed = false
+  /** Off to a friend: it walks out on the right, and comes in again there. */
+  away = false
+  /** On its way out, out, or on its way in. */
+  out = false
   /** Seconds since anything happened to it. */
   private bored = 0
 
@@ -50,7 +54,7 @@ export class Pet {
 
   /** Put back where it can be seen, standing. */
   reset(w: World) {
-    Object.assign(this, { x: (w.l + w.r * 3) / 4, y: w.b, vx: 0, vy: 0, perch: null, hit: 0, placed: true, path: [] })
+    Object.assign(this, { x: (w.l + w.r * 3) / 4, y: w.b, vx: 0, vy: 0, perch: null, hit: 0, placed: true, path: [], out: false })
     this.set('idle')
     this.t = 0
   }
@@ -62,7 +66,7 @@ export class Pet {
     this.bored = 0
   }
 
-  grab() { this.bored = 0; this.perch = null; this.vx = this.vy = 0; this.set('held') }
+  grab() { this.bored = 0; this.out = false; this.perch = null; this.vx = this.vy = 0; this.set('held') }
   drag(x: number, y: number) { if (this.mode === 'held' && finite(x, y)) { if (Math.abs(x - this.x) > 1) this.face = x > this.x ? 1 : -1; this.x = x; this.y = y } }
   drop(vx: number, vy: number) {
     if (this.mode !== 'held') return
@@ -86,6 +90,7 @@ export class Pet {
     this.bored += dt
     if (mood.busy || mood.voice || mood.note) this.bored = 0
 
+    if (this.trip(dt, w)) return
     if (this.mode !== 'held') {
       // Told of something: it counts even in the middle of a jump.
       if (mood.note && !this.hadNote) this.want('wave')
@@ -100,6 +105,25 @@ export class Pet {
     if (this.t > LASTS[this.mode]) this.mode === 'held' || AIR.includes(this.mode) ? this.set('fall') : this.set('idle')
     if (AIR.includes(this.mode) && this.t > LASTS[this.mode]) this.reset(w)
     this.keepIn(w)
+  }
+
+  private trip(dt: number, w: World): boolean {
+    if (this.away && !this.out && this.mode !== 'held' && !AIR.includes(this.mode)) {
+      this.path = []
+      this.perch = null
+      if (w.b - this.y > 4) this.set('fall')
+      else this.out = true
+    }
+    if (!this.out) return false
+    this.set('walk')
+    this.t %= 10
+    this.y = w.b
+    this.vx = this.vy = this.bored = 0
+    this.face = this.away ? 1 : -1
+    const [gone, home] = [w.r + 120, w.r - HALF - 120]
+    this.x = this.away ? Math.min(gone, this.x + 120 * dt) : Math.max(home, Math.min(gone, this.x) - 120 * dt)
+    if (!this.away && this.x <= home) { this.out = false; this.x = Math.max(home, w.l + HALF); this.set('cheer') }
+    return true
   }
 
   private want(mode: Mode) { if (!AIR.includes(this.mode) && !this.path.length) this.set(mode) }

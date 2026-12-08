@@ -34,7 +34,41 @@ function menu(x: number, y: number, items: [string, () => void][]) {
 
 const copy = (t: string) => void navigator.clipboard.writeText(t).catch(() => {})
 
+/** The edge of the window, in Iris's own look. */
+async function frame() {
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  const w = getCurrentWindow()
+  if (w.label !== 'main') return
+  const bar = document.createElement('header')
+  bar.className = 'frame'
+  bar.dataset.tauriDragRegion = ''
+  bar.innerHTML = '<i data-tauri-drag-region></i><span data-tauri-drag-region>Iris</span>'
+  const button = (name: string, path: string, act: () => Promise<void>) => {
+    const b = document.createElement('button')
+    b.tabIndex = -1
+    b.ariaLabel = b.title = name
+    b.innerHTML = `<svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><path d="${path}"/></svg>`
+    b.onclick = () => void act().catch((e) => console.error(name, e))
+    bar.append(b)
+    return b
+  }
+  button('Küçült', 'M.5 5.5h10', () => w.minimize())
+  const size = button('Büyüt', '', () => w.toggleMaximize())
+  button('Kapat', 'M.8.8l9.4 9.4M10.2.8L.8 10.2', () => w.close()).className = 'shut'
+  const look = async () => {
+    const big = await w.isMaximized()
+    size.querySelector('path')!.setAttribute('d', big ? 'M.5 3h7.5v7.5H.5zM3 3V.5h7.5V8H8' : 'M.5.5h10v10H.5z')
+    size.ariaLabel = size.title = big ? 'Eski boyut' : 'Büyüt'
+  }
+  void look()
+  addEventListener('resize', () => void look())
+  for (const n of ['focus', 'blur']) addEventListener(n, () => bar.classList.toggle('away', n === 'blur'))
+  document.documentElement.classList.add('framed')
+  document.body.prepend(bar)
+}
+
 export function likeAProgram() {
+  void frame()
   addEventListener('keydown', (e) => { if (browserKey(e)) e.preventDefault() }, true)
   addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault() }, { passive: false, capture: true })
   // Files may be dropped where Iris takes them; anywhere else the page would be replaced by the file.

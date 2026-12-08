@@ -1,5 +1,6 @@
 // The account: signing in, whether they may come in, and calls to the server.
 import { useSyncExternalStore } from 'react'
+import type { ProviderId } from './ai'
 
 const URL_ = 'https://mkfcqdpuujnkikiwibgo.supabase.co'
 // Public by design: it says which project this is, and opens nothing by itself.
@@ -7,7 +8,7 @@ const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZi
 export const SITE = 'https://hey-iris.netlify.app'
 
 type Session = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email: string } }
-export type Access = { state: 'in' | 'waiting' | 'blocked' | 'closed'; admin: boolean; message: string; wish: string; shared: boolean; daily: number; used: number; minVersion: string; pc: boolean; devices: { id: string; kind: string; label: string; seen: string }[] | null; news: { id: string; title: string; body: string }[]; answers: { id: number; body: string; answer: string }[] }
+export type Access = { state: 'in' | 'waiting' | 'blocked' | 'closed'; admin: boolean; message: string; wish: string; shared: boolean; /** What the owner chose for them: they need no key. */ family?: { provider: ProviderId; model: string } | null; daily: number; used: number; minVersion: string; pc: boolean; devices: { id: string; kind: string; label: string; seen: string }[] | null; news: { id: string; title: string; body: string }[]; answers: { id: number; body: string; answer: string }[] }
 type Cloud = { user: Session['user'] | null; access: Access | null; /** They came from the link in the mail for a new password. */ renewing: boolean; /** When everything was last the same everywhere. */ synced: number; trouble: string }
 
 const kept = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') } catch { return null } }
@@ -119,7 +120,8 @@ export async function hello(app: boolean): Promise<void> {
   const kind = app ? 'app' : PHONE.test(ua) ? 'phone' : 'web'
   const label = app ? 'Windows' : `${/Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Tarayıcı'}, ${/iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'bilgisayar'}`
   const who = state.user?.id
-  const access = await rpc<Access>('iris_hello', { p_device: device(), p_kind: kind, p_label: label, p_version: __VERSION__ })
+  const [access, family] = await Promise.all([rpc<Access>('iris_hello', { p_device: device(), p_kind: kind, p_label: label, p_version: __VERSION__ }), rpc<Access['family']>('iris_mine').catch(() => state.access?.family)])
+  access.family = family ?? null
   if (state.user?.id !== who) return
   localStorage.setItem('iris-access', JSON.stringify(access))
   setCloud({ access })

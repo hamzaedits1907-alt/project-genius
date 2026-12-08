@@ -18,8 +18,14 @@ export type Feed = {
   cards: number
   level: number
   wear: string
+  /** Someone's little one is here with a note. */
+  guest: { id: number; name: string; note: string; wear: string } | null
+  /** It is at a friend's. */
+  away: boolean
+  /** It is home again and has something to tell. */
+  home: { id: number; name: string; reply: string } | null
 }
-export const NO_FEED: Feed = { name: 'Iris', busy: false, work: null, ask: null, voice: null, focus: null, next: null, exam: null, tasks: [], habits: [], cards: 0, level: 1, wear: '' }
+export const NO_FEED: Feed = { name: 'Iris', busy: false, work: null, ask: null, voice: null, focus: null, next: null, exam: null, tasks: [], habits: [], cards: 0, level: 1, wear: '', guest: null, away: false, home: null }
 
 /** What the windows outside can ask for. */
 export type Do =
@@ -28,6 +34,8 @@ export type Do =
   | { do: 'answer'; yes: boolean }
   | { do: 'task' | 'habit'; id: string }
   | { do: 'focus'; minutes: number }
+  | { do: 'reply'; id: number; text: string }
+  | { do: 'home'; id: number }
   | { do: 'stop' | 'voice' | 'review' }
   | { do: 'hide'; what: 'pet' | 'island' }
 export const please = (d: Do) => void emitTo('main', 'iris-do', d)
@@ -54,6 +62,9 @@ export function digest(s: State, now = new Date()): Feed {
     cards: dueCards(s.life, today(now)).length,
     level: levelAt(xp(s.life)),
     wear: s.life.wear,
+    guest: s.meet?.guests[0] ?? null,
+    away: !!s.meet?.away.some((a) => a.state !== 'back'),
+    home: s.meet?.away.find((a) => a.state === 'back') ?? null,
   }
 }
 

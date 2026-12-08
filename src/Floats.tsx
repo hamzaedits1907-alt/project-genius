@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { send, stop } from './agent'
 import { textOf } from './ai'
 import { digest, type Do, type Reply } from './feed'
+import { home, reply } from './Friends'
 import { finishTask, focusTick, mark, startFocus, stopFocus } from './life'
 import { host, inApp } from './host'
 import { getState, MAIN, patch, saveSettings, useIris } from './store'
@@ -65,6 +66,8 @@ function obey(d: Do) {
     case 'task': return finishTask(d.id)
     case 'habit': return mark(d.id)
     case 'focus': return d.minutes > 0 ? startFocus(d.minutes) : stopFocus()
+    case 'reply': return void reply(d.id, d.text).catch((e) => console.error('reply', e))
+    case 'home': return void home(d.id).catch((e) => console.error('home', e))
     case 'stop': return stop(MAIN)
     case 'voice': return void talk()
     case 'review': patch({ view: 'school', review: true }); return void host.showMain().catch(() => {})

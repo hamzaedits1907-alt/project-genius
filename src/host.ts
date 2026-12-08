@@ -108,7 +108,7 @@ export const host = {
   setKey: (provider: string, value: string): Promise<void> => (onWeb ? Promise.resolve(value.trim() ? localStorage.setItem(`iris-key-${provider}`, value.trim()) : localStorage.removeItem(`iris-key-${provider}`)) : call<void>('set_key', { provider, value })),
   cancel: (id: string) => { running.get(id)?.abort(); return inApp ? call<void>('cancel', { id }) : Promise.resolve() },
   async aiStream(id: string, provider: string, body: unknown, onData: (json: string) => void): Promise<void> {
-    if (onWeb || (inApp && provider === 'nvidia' && getCloud().access?.shared && !(await call<boolean>('has_key', { provider })))) return cloudStream(id, provider, body, onData)
+    if (onWeb || (inApp && (getCloud().access?.family?.provider === provider || (provider === 'nvidia' && getCloud().access?.shared)) && !(await call<boolean>('has_key', { provider })))) return cloudStream(id, provider, body, onData)
     if (!inApp) return need()
     const ch = new Channel<string>()
     ch.onmessage = onData

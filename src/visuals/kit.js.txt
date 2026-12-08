@@ -1,0 +1,53 @@
+(() => {
+  const d = document, all = (s, r = d) => [...r.querySelectorAll(s)]
+  d.documentElement.classList.add('js')
+  const start = () => {
+    // Pictures that could not be had leave no hole.
+    for (const i of all('img')) { const gone = () => (i.closest('figure') ?? i).remove(); if (/^data:/.test(i.getAttribute('src') ?? '')) i.onerror = gone; else gone() }
+    const nav = d.querySelector('.nav'), hero = d.querySelector('.hero')
+    if (hero?.matches('.full') && !hero.querySelector('img')) hero.classList.replace('full', 'big')
+    for (const h of all('.hero.half, .hero.collage, .two')) if (h.children.length < 2 || [...h.children].some((c) => !c.childElementCount && !c.textContent.trim())) h.style.gridTemplateColumns = 'minmax(0,1fr)'
+    if (nav) {
+      const links = nav.querySelector('nav')
+      if (links) {
+        const b = d.createElement('button'); b.className = 'menu'; b.ariaLabel = 'Menü'; b.ariaExpanded = 'false'
+        b.innerHTML = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 8h22M2 18h22"/></svg>'
+        const set = (on) => { nav.classList.toggle('open', on); b.ariaExpanded = String(on) }
+        b.onclick = () => set(!nav.classList.contains('open')); links.addEventListener('click', () => set(false)); nav.append(b)
+        addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false) })
+      }
+      if (hero?.matches('.full')) { nav.classList.add('over'); const look = () => nav.classList.toggle('solid', scrollY > hero.offsetHeight - 90); addEventListener('scroll', look, { passive: true }); look() }
+    }
+    for (const t of all('.ticker')) { const w = d.createElement('div'); w.innerHTML = t.innerHTML.repeat(12); t.replaceChildren(w) }
+    for (const w of all('.foot .word')) { w.style.width = 'fit-content'; const fit = () => { w.style.fontSize = ''; const c = getComputedStyle(w.parentElement), r = w.parentElement.clientWidth - parseFloat(c.paddingLeft) * 2, has = w.getBoundingClientRect().width; if (has > r) w.style.fontSize = `${(parseFloat(getComputedStyle(w).fontSize) * r) / has}px` }; fit(); addEventListener('resize', fit); d.fonts?.ready.then(fit) }
+    for (const f of all('form')) {
+      f.noValidate = true
+      f.addEventListener('submit', (e) => {
+        e.preventDefault()
+        const bad = all('input,select,textarea', f).filter((i) => { const no = !i.checkValidity(); i.classList.toggle('bad', no); return no })
+        if (bad.length) return bad[0].focus()
+        const p = d.createElement('p'); p.className = 'done'; p.setAttribute('role', 'status'); p.textContent = f.dataset.done || 'Teşekkürler.'; f.replaceChildren(p)
+      })
+    }
+    for (const l of all('[role=tablist]')) { const tabs = all('[role=tab]', l), panes = tabs.map((t) => d.getElementById(t.getAttribute('aria-controls'))); const show = (n) => tabs.forEach((t, i) => { t.ariaSelected = String(i === n); if (panes[i]) panes[i].hidden = i !== n }); tabs.forEach((t, i) => t.addEventListener('click', () => show(i))); if (tabs.length) show(0) }
+    for (const h of all('.chips')) {
+      const bs = all('button', h)
+      bs.forEach((b) => { b.type = 'button'; b.ariaPressed ??= 'false'; b.addEventListener('click', () => { if (h.hasAttribute('data-many')) b.ariaPressed = String(b.ariaPressed !== 'true'); else bs.forEach((x) => { x.ariaPressed = String(x === b) }); h.dataset.value = bs.filter((x) => x.ariaPressed === 'true').map((x) => x.dataset.value ?? x.textContent.trim()).join(', '); h.dispatchEvent(new Event('change', { bubbles: true })) }) })
+    }
+    for (const t of all('.hours')) { const r = all('tr', t); if (r.length === 7) r[(new Date().getDay() + 6) % 7].classList.add('today') }
+    const come = []
+    for (const s of all('section:not(.hero):not(.ticker):not(.wide)')) {
+      all(':scope>h2,:scope>p,.say,:scope>div>h2,:scope>div>p,.list li,.steps li,.facts>div,blockquote,details', s).forEach((e, i) => { e.classList.add('in-up'); e.style.setProperty('--i', i % 5); come.push(e) })
+      all('figure', s).forEach((e, i) => { e.classList.add('in-cut'); e.style.setProperty('--i', i % 4); come.push(e) })
+    }
+    const ps = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : all('.hero.full>img,.hero.full>figure img,.hero.big>figure img,.wide img')
+    const move = () => {
+      for (let k = come.length; k--;) if (come[k].getBoundingClientRect().top < innerHeight * .93) come.splice(k, 1)[0].classList.add('seen')
+      for (const p of ps) { const r = p.parentElement.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight) p.style.translate = `0 ${-Math.min(Math.max((innerHeight - r.top) / (innerHeight + r.height), 0), 1) * 10}%` }
+      // At the very end of the page everything is there, also what no scrolling reaches.
+      if (innerHeight + scrollY >= d.documentElement.scrollHeight - 4) come.splice(0).forEach((e) => e.classList.add('seen'))
+    }
+    addEventListener('scroll', move, { passive: true }); addEventListener('resize', move); requestAnimationFrame(move); setTimeout(move, 600)
+  }
+  d.readyState === 'loading' ? addEventListener('DOMContentLoaded', start) : start()
+})()

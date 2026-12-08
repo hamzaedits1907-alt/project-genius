@@ -155,6 +155,7 @@ async function listenForName(on: boolean) {
 export function SettingsPage() {
   const wakeBad = useIris((x) => x.wakeBad)
   const shared = useCloud((c) => gated && c.access?.shared)
+  const family = useCloud((c) => gated && !!c.access?.family)
   const daily = useCloud((c) => c.access?.daily)
   const used = useCloud((c) => c.access?.used)
   const s = useIris((x) => x.settings)
@@ -184,10 +185,11 @@ export function SettingsPage() {
       <Switch on={s.wake} set={(on) => void listenForName(on)} note="Adını Windows bu bilgisayarda dinler. Sen seslenene kadar ses hiçbir yere gitmez.">"Hey Iris" deyince uyansın</Switch>
       {wakeBad && <p className="none" role="alert">Mikrofonu dinleyemiyorum: {wakeBad}</p>}</>}
       <h2>Yapay zekâ</h2>
-      {shared && <p className="lead">Anahtarın yoksa da olur: günde {daily} adımlık ücretsiz hakkın var, bugün {used} tanesini kullandın. Kendi anahtarınla sınır kalkar.</p>}
-      <KeyForm />
+      {family && <p className="lead">Her şey hazır: yapay zekân senin için ayarlandı, bir şey yapmana gerek yok.</p>}
+      {shared && !family && <p className="lead">Anahtarın yoksa da olur: günde {daily} adımlık ücretsiz hakkın var, bugün {used} tanesini kullandın. Kendi anahtarınla sınır kalkar.</p>}
+      {!family && <><KeyForm />
       <label>Model<input list="models" value={s.model} onChange={(e) => saveSettings({ model: e.target.value })} /></label>
-      <datalist id="models">{models.map((m) => <option key={m} value={m} />)}</datalist>
+      <datalist id="models">{models.map((m) => <option key={m} value={m} />)}</datalist></>}
       <h2>İnternette arama</h2>
       <p className="lead">Anahtarsız da arar. Ama çok arayınca ücretsiz arama bir süre kapanıyor. Tavily'nin ücretsiz anahtarı bunu çözer; aramaların Tavily'ye gider.</p>
       <KeyField id="tavily" />
@@ -213,7 +215,7 @@ export function FirstRun() {
   const s = useIris((x) => x.settings)
   const [name, setName] = useState(s.name)
   const [ready, setReady] = useState<boolean | null>(null)
-  const shared = useCloud((c) => gated && !!c.access?.shared)
+  const shared = useCloud((c) => gated && !!(c.access?.shared || c.access?.family))
   useEffect(() => {
     const check = () => void host.hasKey(s.provider).then(setReady, () => setReady(false))
     check()

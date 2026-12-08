@@ -1,4 +1,4 @@
-import { ArrowUp, Copy, Hammer, Mic, Paperclip, Square, X } from 'lucide-react'
+import { ArrowUp, Camera, Copy, Hammer, Mic, Paperclip, Square, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { send, steer, stop } from './agent'
 import { imagesOf, textOf, type Call, type Msg } from './ai'
@@ -136,6 +136,9 @@ export function Approval({ ask, about }: { ask: NonNullable<State['asking']>; ab
   )
 }
 
+/** A phone or tablet: it has a camera at hand. */
+const TOUCH = matchMedia('(pointer: coarse)').matches
+
 function Composer({ id, first, onType }: { id: string | null; /** Nothing has been said yet: the start screen turns into the conversation. */ first?: boolean; onType?: (t: string) => void }) {
   const [text, setText] = useState('')
   const [pics, setPics] = useState<string[]>([])
@@ -148,6 +151,7 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
   const work = isWork(id)
   const area = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
   // On a phone the keyboard would cover half of it.
   useEffect(() => { if (matchMedia('(hover: hover)').matches) area.current?.focus() }, [id])
   useEffect(() => {
@@ -201,6 +205,8 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
       <div className="row">
         <input ref={file} type="file" accept={PICKABLE} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
         <button type="button" className="icon" hidden={work} aria-label="Dosya ekle" title="Fotoğraf, PDF ya da yazı ekle" onClick={() => file.current!.click()}><Paperclip size={18} strokeWidth={1.75} /></button>
+        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+        {TOUCH && !work && <button type="button" className="icon" aria-label="Fotoğraf çek" onClick={() => camera.current!.click()}><Camera size={20} strokeWidth={1.75} /></button>}
         <button type="button" className="icon" aria-label="Atölye" title="Atölye: dosyalar ve kod" aria-pressed={workshop} hidden={id === MAIN || work || onWeb} onClick={() => { patch({ workshopOpen: !workshop }); if (id) editChat(id, { workshop: !workshop }) }}><Hammer size={18} strokeWidth={1.75} /></button>
         <span className="grow" />
         <button type="button" className="icon" hidden={work || onWeb} aria-label="Sesli konuş" title="Sesli konuş" onClick={() => cut(async () => { await openChat(MAIN); patch({ talking: true }) }, 'voice')}><Mic size={18} strokeWidth={1.75} /></button>
