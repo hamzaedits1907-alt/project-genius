@@ -17,11 +17,12 @@ it('can never be broken: thrown, buried, woken, with screens and windows that co
       if (r() < 0.004) w = { l: 0, t: 0, r: 800 + r() * 3000, b: 600 + r() * 1500, ledge: null }
       if (r() < 0.02) w = { ...w, ledge: r() < 0.3 ? null : { l: r() * 2000 - 300, r: r() * 3000, t: r() * 1400 - 100 } }
       if (r() < 0.002) p.step(1 / 60, { l: odd[(r() * 6) | 0], t: 0, r: odd[(r() * 6) | 0], b: odd[(r() * 6) | 0], ledge: null }, mood)
-      if (r() < 0.01) mood = { busy: r() < 0.3, voice: r() < 0.2, music: r() < 0.3, note: r() < 0.3, night: r() < 0.5 }
+      if (r() < 0.01) mood = { busy: r() < 0.3, voice: r() < 0.2, music: r() < 0.3, note: r() < 0.3, night: r() < 0.5, focus: r() < 0.2, hold: r() < 0.1 }
       if (r() < 0.01) p.grab()
       if (r() < 0.1) p.drag(r() < 0.1 ? odd[(r() * 6) | 0] : r() * 4000 - 1000, r() < 0.1 ? odd[(r() * 6) | 0] : r() * 4000 - 1000)
       if (r() < 0.03) p.drop(r() < 0.2 ? odd[(r() * 6) | 0] : r() * 9000 - 4500, r() < 0.2 ? odd[(r() * 6) | 0] : r() * 9000 - 4500)
-      if (r() < 0.005) p.react((['pat', 'cheer', 'sleep', 'wake'] as const)[(r() * 4) | 0])
+      if (r() < 0.005) p.react((['pat', 'cheer', 'sleep', 'wake', 'eat'] as const)[(r() * 5) | 0])
+      if (r() < 0.004) p.lead(r() < 0.3 ? [] : Array.from({ length: 1 + ((r() * 8) | 0) }, () => Array.from({ length: 4 }, () => (r() < 0.05 ? odd[(r() * 6) | 0] : r() * 4000 - 500))), w)
       if (r() < 0.001) p.x = NaN
       if (r() < 0.001) p.vy = Infinity
       p.step(r() < 0.01 ? odd[(r() * 6) | 0] : r() < 0.02 ? 5 : 1 / 60, w, mood)
@@ -68,6 +69,20 @@ it('feels what goes on', () => {
   expect(p.mode).not.toBe('wave')
   p.grab(); p.drag(900, 300); p.drop(0, 0)
   run(2)
+  expect(p.y).toBe(screen.b)
+  run(1, { focus: true })
+  run(1, { focus: true })
+  expect(p.mode).toBe('read')
+  run(0.5)
+  // Shows something on the screen, then comes down.
+  p.lead([[300, 200, 400, 240], [1700, 600, 1910, 640]], screen)
+  run(4)
+  expect(p.mode).toBe('point')
+  expect([Math.round(p.x), Math.round(p.y)]).toEqual([446, 268])
+  run(8)
+  expect(Math.round(p.x)).toBe(1654)
+  p.lead([], screen)
+  run(3)
   expect(p.y).toBe(screen.b)
   // Standing on a window that goes away: it falls.
   const on = { ...screen, ledge: { l: 600, r: 1200, t: 500 } }

@@ -252,3 +252,62 @@ unsafe fn press(e: &IUIAutomationElement) -> Res<()> {
     let p: IUIAutomationLegacyIAccessiblePattern = pattern(e, UIA_LegacyIAccessiblePatternId).ok_or("that cannot be pressed")?;
     p.DoDefaultAction().map_err(err)
 }
+
+/// What the person has selected in the program in front, or else what they last copied. Only ever read when they press the button for it.
+#[tauri::command]
+pub async fn selected() -> Res<Option<(String, &'static str)>> {
+    limited(|| Ok(selection().map(|t| (t, "selected")).or_else(|| copied().map(|t| (t, "copied"))))).await
+}
+
+fn tidy(t: String) -> Option<String> {
+    let t: String = t.trim().chars().take(12_000).collect();
+    (t.chars().count() > 1).then_some(t)
+}
+
+fn selection() -> Option<String> {
+    unsafe {
+        let ui: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+        let walk = ui.ControlViewWalker().ok()?;
+        let mut e = ui.GetFocusedElement().ok()?;
+        if e.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(true) {
+            return None;
+        }
+        // The words often belong to something around what has the focus.
+        for _ in 0..6 {
+            if let Ok(t) = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
+                let got = t.GetSelection().ok().and_then(|r| r.GetElement(0).ok()).and_then(|r| r.GetText(12_000).ok());
+                if let Some(t) = got.and_then(|t| tidy(t.to_string())) {
+                    return Some(t);
+                }
+            }
+            e = walk.GetParentElement(&e).ok()?;
+        }
+        None
+    }
+}
+
+fn copied() -> Option<String> {
+    use windows::core::w;
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::DataExchange::*;
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    const CF_UNICODETEXT: u32 = 13;
+    unsafe {
+        OpenClipboard(None).ok()?;
+        // Password managers mark what they copy like this.
+        let secret = IsClipboardFormatAvailable(RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"))).is_ok();
+        let text = GetClipboardData(CF_UNICODETEXT).ok().filter(|_| !secret).and_then(|h| {
+            let h = HGLOBAL(h.0);
+            let p = GlobalLock(h) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            let all = std::slice::from_raw_parts(p, GlobalSize(h) / 2);
+            let t = String::from_utf16_lossy(all.split(|c| *c == 0).next().unwrap_or(&[]));
+            let _ = GlobalUnlock(h);
+            Some(t)
+        });
+        let _ = CloseClipboard();
+        text.and_then(tidy)
+    }
+}

@@ -4,6 +4,8 @@ import { send, steer, stop } from './agent'
 import { imagesOf, textOf, type Call, type Msg } from './ai'
 import { Aperture } from './Aperture'
 import { cut } from './cut'
+import { deeds, PICKABLE, readGiven } from './files'
+import { Review } from './School'
 import { WorkCard, WorkHead } from './Dot'
 import { Meet } from './Meet'
 import { tellWork } from './work'
@@ -24,6 +26,12 @@ const DID: Record<string, (a: Record<string, string>) => string> = {
   remember: (a) => `Aklıma yazdım: ${a.text ?? ''}`,
   forget: () => 'Bir bilgiyi sildim',
   add_task: (a) => `Plana ekledim: ${a.title ?? ''}`,
+  keep_question: () => 'Bu soruyu tekrar soracağım',
+  plan_exam: (a) => `Sınavı planladım: ${a.title ?? ''}`,
+  focus: (a) => (Number(a.minutes) > 0 ? `Süre başladı: ${a.minutes} dakika` : 'Süreyi bitirdim'),
+  add_goal: (a) => `Ekledim: ${a.title ?? ''}`,
+  mark_goal: () => 'İşaretledim',
+  review: () => 'Kartlarına baktım',
   finish_task: () => 'Görevi tamamladım',
   look_at_screen: () => 'Ekrana baktım',
   draw_on_screen: () => 'Ekrana çizdim',
@@ -85,8 +93,9 @@ function Shown({ name, json, result }: { name: string; json: string; result: str
     if (name === 'geometry' && Array.isArray(a.steps)) return <GeometryFigure title={a.title} steps={a.steps} />
     if (name === 'worked_steps' && Array.isArray(a.steps)) return <Steps title={a.title} steps={a.steps} />
     if (name === 'show_info' && Array.isArray(a.items)) return <Info kind={a.kind} title={a.title} items={a.items} />
-    if (name === 'quiz' && Array.isArray(a.questions)) return <Quiz title={a.title} questions={a.questions} />
-    if (name === 'flashcards' && Array.isArray(a.cards)) return <Cards title={a.title} cards={a.cards} />
+    if (name === 'quiz' && Array.isArray(a.questions)) return <Quiz title={a.title} subject={a.subject} questions={a.questions} />
+    if (name === 'flashcards' && Array.isArray(a.cards)) return <Cards title={a.title} subject={a.subject} cards={a.cards} />
+    if (name === 'review' && result.startsWith('Shown')) return <Review />
     const work = name === 'start_work' && result.match(/\[(work-\w+)\]/)
     if (work) return <WorkCard id={work[1]} />
     if (name === 'save_document' && result.startsWith('Saved: ')) return <div className="did row"><span>Kaydettim: {result.slice(7).split(/[\\/]/).at(-1)}</span><button onClick={() => void host.openFile(result.slice(7)).catch(() => {})}>Belgeyi aç</button></div>
@@ -127,19 +136,11 @@ export function Approval({ ask, about }: { ask: NonNullable<State['asking']>; ab
   )
 }
 
-async function shrink(file: File): Promise<string> {
-  const img = await createImageBitmap(file)
-  const k = Math.min(1600 / Math.max(img.width, img.height), 1)
-  const c = document.createElement('canvas')
-  c.width = img.width * k
-  c.height = img.height * k
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-  return c.toDataURL('image/jpeg', 0.85)
-}
-
 function Composer({ id, first, onType }: { id: string | null; /** Nothing has been said yet: the start screen turns into the conversation. */ first?: boolean; onType?: (t: string) => void }) {
   const [text, setText] = useState('')
   const [pics, setPics] = useState<string[]>([])
+  const [files, setFiles] = useState<{ name: string; text: string }[]>([])
+  const [bad, setBad] = useState('')
   const busy = useIris((s) => !!id && !!s.running[id])
   const draft = useIris((s) => s.draft)
   const workshop = useIris((s) => s.workshopOpen)
@@ -154,28 +155,38 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
     patch({ draft: '' })
     area.current?.focus()
   }, [draft])
-  const add = async (files: Iterable<File>) => {
-    const got = await Promise.all([...files].filter((f) => f.type.startsWith('image/')).map((f) => shrink(f).catch(() => null)))
-    setPics((p) => [...p, ...got.filter((x) => x !== null)].slice(0, 4))
+  const add = async (got: Iterable<File>) => {
+    setBad('')
+    for (const f of [...got].slice(0, 4)) {
+      try {
+        const g = await readGiven(f)
+        if (g.images.length) setPics((p) => [...p, ...g.images].slice(0, 4))
+        if (g.text) setFiles((l) => [...l, { name: g.name, text: g.text }].slice(0, 2))
+      } catch (e) { setBad((e as Error).message) }
+    }
   }
-  const go = () => {
-    if (!text.trim() && !pics.length) return
-    if (work) tellWork(id!, text.trim())
+  const go = (say = text.trim() || (files.length ? 'Bu dosyaya bak.' : '')) => {
+    if (!say && !pics.length) return
+    if (work) tellWork(id!, say)
     else if (busy) {
-      if (pics.length) return // a picture has to wait for its turn
-      steer(id!, text.trim())
-    } else if (first) cut(() => void send(id, text.trim(), pics))
-    else void send(id, text.trim(), pics)
+      if (pics.length || files.length) return // a picture has to wait for its turn
+      steer(id!, say)
+    } else if (first) cut(() => void send(id, say, pics, { files }))
+    else void send(id, say, pics, { files })
     setText('')
     setPics([])
+    setFiles([])
   }
   return (
     <form className={busy ? 'composer busy' : 'composer'} onSubmit={(e) => { e.preventDefault(); go() }} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void add(e.dataTransfer.files) }}>
-      {pics.length > 0 && (
+      {bad && <p className="none" role="alert">{bad}</p>}
+      {pics.length + files.length > 0 && (
         <div className="pics">
+          {files.map((f, i) => <button type="button" className="filechip" key={f.name + i} aria-label={`Kaldır: ${f.name}`} onClick={() => setFiles(files.filter((_, k) => k !== i))}>{f.name}<X size={14} /></button>)}
           {pics.map((p, i) => <button type="button" key={i} aria-label="Resmi kaldır" onClick={() => setPics(pics.filter((_, k) => k !== i))}><img src={p} alt="" /><X size={14} /></button>)}
         </div>
       )}
+      {pics.length + files.length > 0 && !text.trim() && !busy && <div className="deeds">{deeds({ images: pics, text: files[0]?.text ?? '' }).map(([n, say]) => <button type="button" key={n} onClick={() => go(say)}>{n}</button>)}</div>}
       <textarea
         ref={area}
         rows={1}
@@ -187,12 +198,12 @@ function Composer({ id, first, onType }: { id: string | null; /** Nothing has be
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go() } }}
       />
       <div className="row">
-        <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
-        <button type="button" className="icon" hidden={work} aria-label="Resim ekle" title="Resim ekle" onClick={() => file.current!.click()}><Paperclip size={18} strokeWidth={1.75} /></button>
+        <input ref={file} type="file" accept={PICKABLE} multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+        <button type="button" className="icon" hidden={work} aria-label="Dosya ekle" title="Fotoğraf, PDF ya da yazı ekle" onClick={() => file.current!.click()}><Paperclip size={18} strokeWidth={1.75} /></button>
         <button type="button" className="icon" aria-label="Atölye" title="Atölye: dosyalar ve kod" aria-pressed={workshop} hidden={id === MAIN || work} onClick={() => { patch({ workshopOpen: !workshop }); if (id) editChat(id, { workshop: !workshop }) }}><Hammer size={18} strokeWidth={1.75} /></button>
         <span className="grow" />
         <button type="button" className="icon" hidden={work} aria-label="Sesli konuş" title="Sesli konuş" onClick={() => cut(async () => { await openChat(MAIN); patch({ talking: true }) }, 'voice')}><Mic size={18} strokeWidth={1.75} /></button>
-        {busy && !work && !text.trim() ? <button type="button" className="go" aria-label="Durdur" onClick={() => stop(id!)}><Square size={14} fill="currentColor" /></button> : <button className="go" aria-label="Gönder" disabled={!text.trim() && !pics.length}><ArrowUp size={20} strokeWidth={2.25} /></button>}
+        {busy && !work && !text.trim() ? <button type="button" className="go" aria-label="Durdur" onClick={() => stop(id!)}><Square size={14} fill="currentColor" /></button> : <button className="go" aria-label="Gönder" disabled={!text.trim() && !pics.length && !files.length}><ArrowUp size={20} strokeWidth={2.25} /></button>}
       </div>
     </form>
   )
@@ -220,7 +231,7 @@ function From({ m }: { m: Msg }) {
   const hush = useIris((s) => s.settings.hush)
   const what = textOf(m).slice(0, 140)
   if (isWork(m.from ?? null)) return <div className="from"><span>{w ? w.title : 'Silinmiş bir iş'}</span>{w && <button onClick={() => cut(() => openChat(w.id))}>İşi aç</button>}</div>
-  return <div className="from"><span>{m.from === 'watch' ? 'Takip ettiğim bir şey' : 'Kendiliğimden yazdım'}</span>{m.from === 'own' && (hush.includes(what) ? <span>Tamam, böyle şeyler yazmam</span> : <button onClick={() => saveSettings({ hush: [...hush, what].slice(-30) })}>Böyle şeyler yazma</button>)}</div>
+  return <div className="from"><span>{m.from === 'film' ? 'Haftanın filmi' : m.from === 'watch' ? 'Takip ettiğim bir şey' : 'Kendiliğimden yazdım'}</span>{m.from === 'own' && (hush.includes(what) ? <span>Tamam, böyle şeyler yazmam</span> : <button onClick={() => saveSettings({ hush: [...hush, what].slice(-30) })}>Böyle şeyler yazma</button>)}</div>
 }
 
 function Welcome({ id }: { id: string | null }) {
@@ -279,7 +290,7 @@ export function ChatView() {
         <div className={live === id ? 'thread live' : 'thread'} key={id}>
           {msgs.map((m, i) => {
             if (m.hidden || m.wake || m.role === 'tool' || i === goal) return null
-            if (m.role === 'user') return <div key={i} className="me">{imagesOf(m).map((u, k) => <img key={k} src={u} alt="Gönderdiğin resim" />)}<p>{textOf(m)}</p></div>
+            if (m.role === 'user') return <div key={i} className="me">{imagesOf(m).map((u, k) => <img key={k} src={u} alt="Gönderdiğin resim" />)}{m.files?.map((f) => <span className="filechip" key={f.name}>{f.name}</span>)}<p>{textOf(m)}</p></div>
             return (
               <div key={i} className={busy && i === msgs.length - 1 && m.content ? 'iris writing' : 'iris'}>
                 {m.from && <From m={m} />}

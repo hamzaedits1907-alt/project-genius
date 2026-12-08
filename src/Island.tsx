@@ -1,14 +1,14 @@
-import { emitTo, listen } from '@tauri-apps/api/event'
-import { ArrowUp, ArrowUpRight, Bell, Hand, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import { ArrowUp, ArrowUpRight, Bell, CalendarClock, Check, Copy, Hand, Layers, Pause, Play, SkipBack, SkipForward, Square, Timer } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { Aperture } from './Aperture'
-import { feed, type Feed } from './feed'
+import { feed, NO_FEED as EMPTY, please, type Reply } from './feed'
+import { deeds, readGiven, type Given } from './files'
 import { host, inApp } from './host'
 import './float.css'
 
 type Music = { title: string; artist: string; playing: boolean; at: number; end: number }
 type Note = { title: string; body: string }
-const EMPTY: Feed = { name: 'Iris', busy: false, work: null, ask: '', voice: null }
 const SAYS: Record<string, string> = { start: 'Bir saniye', listen: 'Dinliyorum', hear: 'Seni duyuyorum', think: 'Düşünüyorum', talk: '' }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -41,6 +41,14 @@ function Player({ music, cover }: { music: Music; cover: string | null }) {
   )
 }
 
+/** Time that runs down. */
+function Left({ until, minutes, ring }: { until: number; minutes: number; ring?: boolean }) {
+  const [, beat] = useState(0)
+  useEffect(() => { const t = setInterval(() => beat((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  const left = Math.max(0, (until - Date.now()) / 1000)
+  return ring ? <i className="ring" style={{ '--k': `${100 - (left / (minutes * 60)) * 100}%` } as object} /> : <>{clock(Math.ceil(left))}</>
+}
+
 const Cover = ({ src }: { src: string | null }) => (src ? <img className="cover" src={src} alt="" /> : <span className="cover none-yet"><Aperture size={18} /></span>)
 
 export function Island() {
@@ -51,7 +59,10 @@ export function Island() {
   const [open, setOpen] = useState(false)
   const [near, setNear] = useState(false)
   const [text, setText] = useState('')
-  const [answer, setAnswer] = useState<{ asked: string; text: string; done: boolean } | null>(null)
+  const [answer, setAnswer] = useState<Reply | null>(null)
+  const [given, setGiven] = useState<Given | null>(null)
+  const [drop, setDrop] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
   const [now, setNow] = useState(() => new Date())
   /** Music that stands still for a while makes room. */
   const [stale, setStale] = useState(false)
@@ -67,16 +78,27 @@ export function Island() {
       feed(setF),
       listen<Music | null>('music', ({ payload }) => setMusic(payload)),
       listen<Note>('note', ({ payload }) => setNote(payload)),
-      listen<{ text: string; done: boolean }>('quick-answer', ({ payload }) => { if (mine.current) setAnswer((a) => ({ asked: a?.asked ?? '', ...payload })); if (payload.done) mine.current = false }),
+      listen<Reply>('iris-reply', ({ payload }) => { mine.current = !payload.done; setAnswer(payload); setGiven(null); setOpen(true) }),
+      listen<boolean>('open', ({ payload }) => { setOpen(payload); if (payload) setTimeout(() => input.current?.focus(), 60) }),
     ] : []
     const blur = () => { if (!mine.current) setOpen(false) }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const line = () => setNote(navigator.onLine ? { title: 'İnternet geri geldi', body: '' } : { title: 'İnternet gitti', body: 'Gelince haber veririm.' })
+    addEventListener('online', line)
+    addEventListener('offline', line)
+    // Battery: told once at 20 and once at 10 percent.
+    let low = 1
+    type Cell = { level: number; charging: boolean; onlevelchange: unknown; onchargingchange: unknown }
+    void (navigator as unknown as { getBattery?: () => Promise<Cell> }).getBattery?.().then((b) => {
+      b.onlevelchange = () => { for (const n of [0.1, 0.2]) if (!b.charging && b.level <= n && low > n) { low = n; return setNote({ title: `Pil yüzde ${Math.round(b.level * 100)}`, body: 'Şarja takmanın zamanı.' }) } }
+      b.onchargingchange = () => { if (b.charging) low = 1 }
+    })
     const no = (e: Event) => e.preventDefault()
     addEventListener('blur', blur)
     addEventListener('keydown', key)
     addEventListener('contextmenu', no)
     if (import.meta.env.DEV) Object.assign(window, { isl: { setF, setMusic, setCover, setNote, setOpen, setAnswer, EMPTY } })
-    return () => { clearInterval(beat); clearInterval(t); for (const o of off) void o.then((x) => x()); removeEventListener('blur', blur); removeEventListener('keydown', key); removeEventListener('contextmenu', no) }
+    return () => { clearInterval(beat); clearInterval(t); for (const o of off) void o.then((x) => x()); removeEventListener('blur', blur); removeEventListener('keydown', key); removeEventListener('contextmenu', no); removeEventListener('online', line); removeEventListener('offline', line) }
   }, [])
 
   const song = music && music.title + music.artist
@@ -106,13 +128,14 @@ export function Island() {
 
   // Left alone after the answer, it folds up again.
   useEffect(() => {
-    if (!open || near || (answer && !answer.done)) return
-    const t = setInterval(() => { if (!document.hasFocus()) setOpen(false) }, 6000)
+    if (!open || near || given || (answer && !answer.done)) return
+    const t = setInterval(() => { if (!document.hasFocus()) setOpen(false) }, answer?.text ? 25_000 : 6000)
     return () => clearInterval(t)
-  }, [open, near, answer])
+  }, [open, near, answer, given])
 
   const tune = music && !(stale && !music.playing) ? music : null
-  const kind = open ? 'open' : f.voice ? 'voice' : f.ask ? 'ask' : note ? 'note' : f.busy ? 'busy' : f.work ? 'work' : tune ? 'music' : near ? 'hello' : 'rest'
+  const minutes = f.next ? Math.round((+new Date(f.next.start) - +now) / 60_000) : 999
+  const kind = f.voice ? 'voice' : f.ask ? 'ask' : open ? 'open' : note ? 'note' : f.busy ? 'busy' : f.work ? 'work' : f.focus ? 'focus' : minutes >= 0 && minutes <= 15 ? 'soon' : tune ? 'music' : near ? 'hello' : 'rest'
 
   useLayoutEffect(() => {
     const el = inner.current
@@ -145,38 +168,60 @@ export function Island() {
   const ask = () => {
     const q = text.trim()
     if (!q || (answer && !answer.done)) return
-    mine.current = true
     setAnswer({ asked: q, text: '', done: false })
     setText('')
-    void emitTo('main', 'quick-ask', q)
+    please(given ? { do: 'given', text: q, shown: q, given } : { do: 'ask', text: q })
+    setGiven(null)
   }
   const main = () => { setNote(null); setOpen(false); void host.showMain().catch(() => {}) }
   const press = () => {
     if (open) return
+    if (kind === 'ask' && f.ask?.plain) return
     if (kind === 'note' || kind === 'ask') return main()
     setOpen(true)
   }
 
-  const width = { open: 400, voice: 330, ask: 320, note: 350, busy: 190, work: 270, music: 230, hello: 168, rest: 72 }[kind]
+  const take = async (e: DragEvent) => {
+    e.preventDefault()
+    setDrop(false)
+    const file = e.dataTransfer.files[0]
+    if (!file) return
+    setOpen(true)
+    try { setGiven(await readGiven(file)); setAnswer(null) } catch (x) { setAnswer({ asked: file.name, text: (x as Error).message, done: true }) }
+  }
+  const width = { open: 400, voice: 330, ask: 380, focus: 150, soon: 260, note: 350, busy: 190, work: 270, music: 230, hello: 168, rest: 72 }[kind]
   const height = kind === 'rest' ? 9 : Math.max(tall, 36)
   return (
     <div className="island-stage">
-      <div ref={pill} className={`island is-${kind}`} style={{ width, height }} onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)} onClick={press} role={open ? undefined : 'button'} aria-label="Iris">
+      <div ref={pill} className={`island is-${kind}${drop ? ' is-drop' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrop(true) }} onDragLeave={() => setDrop(false)} onDrop={(e) => void take(e)} style={{ width, height }} onPointerEnter={() => setNear(true)} onPointerLeave={() => setNear(false)} onClick={press} role={open ? undefined : 'button'} aria-label="Iris">
         <div ref={inner} className="island-in" key={kind} style={{ width }}>
           {kind === 'hello' && <div className="line"><Aperture size={18} /><span>{f.name}</span><em>{now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</em></div>}
           {kind === 'busy' && <div className="line"><Aperture size={20} busy /><span>Düşünüyorum</span><Wave on /></div>}
           {kind === 'work' && f.work && <div className="line"><Aperture size={20} busy /><span>{f.work.title}</span>{f.work.of > 0 && <em>{f.work.done}/{f.work.of}</em>}</div>}
           {kind === 'music' && tune && <div className="line"><Cover src={cover} /><span className="song">{tune.title}</span><Wave on={tune.playing} /></div>}
-          {kind === 'ask' && <div className="line tall"><Hand size={20} /><span><b>Sana bir sorum var</b>{f.ask}</span></div>}
+          {kind === 'ask' && f.ask && <div className="line tall"><Hand size={20} /><span><b>{f.ask.title}</b>{f.ask.detail}</span>{f.ask.plain ? <><button className="mini" onClick={() => please({ do: 'answer', yes: false })}>Hayır</button><button className="mini yes" onClick={() => please({ do: 'answer', yes: true })}>{f.ask.yes}</button></> : <button className="mini yes" onClick={main}>Gör</button>}</div>}
+          {kind === 'focus' && f.focus && <div className="line"><Left ring {...f.focus} /><span>{f.focus.timer ? 'Süre' : 'Odak'}</span><em><Left {...f.focus} /></em></div>}
+          {kind === 'soon' && f.next && <div className="line"><CalendarClock size={18} /><span>{f.next.title}</span><em>{minutes} dk</em></div>}
           {kind === 'note' && note && <div className="line tall"><Bell size={20} /><span><b>{note.title}</b>{note.body}</span></div>}
           {kind === 'voice' && f.voice && <div className="line tall voice-line"><Aperture size={26} busy={f.voice.mode === 'think'} open={f.voice.mode === 'hear' ? 0.9 : 0.5} /><span><b>{f.voice.mode === 'talk' ? f.name : SAYS[f.voice.mode] ?? ''}</b>{f.voice.mode === 'talk' ? f.voice.said : f.voice.mode === 'think' ? f.voice.heard : ''}</span><Wave on={f.voice.mode === 'hear' || f.voice.mode === 'talk'} /></div>}
           {kind === 'open' && (
             <div className="panel">
+              <div className="glance"><b>{now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</b><span>{now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}{f.next ? <><br />{f.next.start.slice(11)} {f.next.title}</> : f.exam && <><br />{f.exam.title}: {f.exam.days ? `${f.exam.days} gün` : 'bugün'}</>}</span></div>
               {tune && <Player music={tune} cover={cover} />}
               {f.work && <button className="job" onClick={main}><Aperture size={18} busy /><span>{f.work.title}</span>{f.work.of > 0 && <em>{f.work.done}/{f.work.of}</em>}</button>}
-              {answer && <div className="reply" aria-live="polite"><b>{answer.asked}</b>{answer.text ? <p>{answer.text}</p> : <Aperture size={22} busy />}</div>}
+              {answer && <div className="reply" aria-live="polite"><b>{answer.asked}</b>{answer.done ? answer.text && <button className="cp" aria-label="Kopyala" onClick={() => void navigator.clipboard.writeText(answer.text)}><Copy size={14} /></button> : <button className="cp" aria-label="Durdur" onClick={() => please({ do: 'stop' })}><Square size={12} fill="currentColor" /></button>}{answer.text ? <p>{answer.text}</p> : <Aperture size={22} busy />}</div>}
+              {given && <div className="reply"><b>{given.name}</b><div className="chips">{deeds(given).map(([n, say]) => <button key={n} onClick={() => please({ do: 'given', text: say, shown: `${n}: ${given.name}`, given })}>{n}</button>)}</div></div>}
+              {!answer && !given && f.tasks.length + f.habits.length > 0 && <div className="todo">
+                {f.tasks.map((t) => <button key={t.id} onClick={() => please({ do: 'task', id: t.id })}><i /><span>{t.title}</span></button>)}
+                {f.habits.map((h) => <button key={h.id} className={h.done ? 'on' : ''} onClick={() => please({ do: 'habit', id: h.id })}><i>{h.done && <Check size={12} strokeWidth={4} />}</i><span>{h.title}</span></button>)}
+              </div>}
+              <div className="chips">
+                <button onClick={() => please({ do: 'focus', minutes: f.focus ? 0 : 25 })}><Timer size={14} />{f.focus ? <><Left {...f.focus} /> Bitir</> : '25 dk odak'}</button>
+                {f.cards > 0 && <button onClick={() => { setOpen(false); please({ do: 'review' }) }}><Layers size={14} />{f.cards} kart</button>}
+                {answer?.done && <button onClick={() => setAnswer(null)}>Temizle</button>}
+              </div>
               <form onSubmit={(e) => { e.preventDefault(); ask() }}>
-                <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Bir şey sor" aria-label="Sor" />
+                <input ref={input} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Bir şey sor" aria-label="Sor" />
                 {text.trim() ? <button className="go" aria-label="Gönder"><ArrowUp size={18} /></button> : <button type="button" className="go dim" aria-label="Iris'i aç" onClick={main}><ArrowUpRight size={18} /></button>}
               </form>
             </div>

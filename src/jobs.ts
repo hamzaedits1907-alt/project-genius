@@ -5,6 +5,7 @@ import { addDays, day, eventsBetween, stamp, type Shown } from './events'
 import { host } from './host'
 import { MAIN, getState, patch, saveJobs, saveNews, saveSettings, setMessages, type Job } from './store'
 import { tellPhone } from './phone'
+import { lifeNotes, span } from './life'
 import { lookAround } from './watch'
 import { pump } from './work'
 
@@ -134,7 +135,25 @@ export async function habits(now: Date) {
   await run({ id: 'habit', at: stamp(now), own: true, tries: 9, about: `You thought about what they ask of you. The last weeks:\n${said.slice(-80).map((m) => `- ${new Date(m.at!).toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}: ${textOf(m).slice(0, 140)}`).join('\n')}\nIs there something they have asked for at least three times, or always at about the same time, that you could do by yourself from now on (a standing job, something to watch), and that you have not offered or do not do already? Then offer exactly that, in one or two sentences, as a question. A guess is not enough.` })
 }
 
+/** What happened today, for the evening. */
+function dayFacts(now: Date): string {
+  const s = getState()
+  const said = (s.messages[MAIN] ?? []).filter((m) => m.role === 'user' && !m.wake && !m.hidden && m.at && day(new Date(m.at)) === day(now)).slice(-15)
+  return `Their day:\n${lifeNotes(s, now) || '- nothing written down'}${said.length ? `\nThey talked with you about:\n${said.map((m) => `- ${textOf(m).slice(0, 120)}`).join('\n')}` : ''}`
+}
+
 async function run(job: Job) {
+  if (job.id === 'film') {
+    const w = span(getState().life, 7)
+    // An empty week is no film.
+    if (w.sum.focus + w.sum.right + w.sum.wrong + w.sum.tasks + w.marks > 0) {
+      const text = 'Haftanın filmi hazır. Sen sayfasından izleyebilirsin.'
+      setMessages(MAIN, [...(getState().messages[MAIN] ?? []), { role: 'assistant', content: text, from: 'film' }])
+      tell(text)
+    }
+    return
+  }
+  if (job.id === 'aksam') job = { ...job, about: `${job.about}\n${dayFacts(new Date())}` }
   const before = getState().messages[MAIN] ?? []
   await send(MAIN, `[Not from the person: an alarm of yours went off. ${job.own ? 'You set it yourself' : 'They asked for this'}: ${job.about}\nFind out what you need with your tools first. Then write the message they will see: short, natural, beginning with the thing itself, at most one question. Do not mention the alarm. Is there nothing worth interrupting them for, answer only: SESSIZ]`, [], { wake: true, bare: job.id === 'pulse' || job.id === 'habit' })
   const s = getState()

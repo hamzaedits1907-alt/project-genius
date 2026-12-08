@@ -1,19 +1,22 @@
-import { emitTo, listen } from '@tauri-apps/api/event'
-import { useEffect, useRef, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import { AppWindow, Languages, Layers, Mic, MousePointerClick, MoreHorizontal, PenLine, ScanText, Timer } from 'lucide-react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { shape } from './Aperture'
-import { feed, type Feed } from './feed'
+import { Body } from './Body'
+import { feed, NO_FEED, please, type Feed } from './feed'
+import { deeds, readGiven, type Given } from './files'
 import { host, inApp } from './host'
 import { HALF, Pet, type Mode, type Mood, type World } from './pet'
 import './float.css'
 
-const [W, H, SIZE] = [260, 230, 104]
+const [W, H, SIZE] = [300, 340, 104]
 /** Where the middle of its feet is in the drawing, which is 120 wide. */
 const FOOT = { x: 60, y: 113 }
 const UNIT = SIZE / 120
 
 /** One moment of the body. Everything glides from one to the next, so no change of mind can tear it. */
-type Pose = { sx: number; sy: number; tilt: number; roll: number; hop: number; armL: number; armR: number; legL: number; legR: number; stepL: number; stepR: number; eye: number; happy: number; pupil: number; smile: number; open: number; music: number; droop: number }
-const REST: Pose = { sx: 1, sy: 1, tilt: 0, roll: 0, hop: 0, armL: 20, armR: -20, legL: 0, legR: 0, stepL: 0, stepR: 0, eye: 1, happy: 0, pupil: 0.5, smile: 0.55, open: 0, music: 0, droop: 0 }
+type Pose = { sx: number; sy: number; tilt: number; roll: number; hop: number; armL: number; armR: number; legL: number; legR: number; stepL: number; stepR: number; eye: number; happy: number; pupil: number; smile: number; open: number; music: number; droop: number; book: number }
+const REST: Pose = { sx: 1, sy: 1, tilt: 0, roll: 0, hop: 0, armL: 20, armR: -20, legL: 0, legR: 0, stepL: 0, stepR: 0, eye: 1, happy: 0, pupil: 0.5, smile: 0.55, open: 0, music: 0, droop: 0, book: 0 }
 const { sin, abs, max, min, PI } = Math
 
 function pose(mode: Mode, t: number, p: Pet): Pose {
@@ -43,6 +46,10 @@ function pose(mode: Mode, t: number, p: Pet): Pose {
     case 'think': Object.assign(q, { tilt: -p.face * 5 + sin(t * 1.4) * 2, pupil: 0.45 + 0.4 * sin(t * 4.2), armR: -128 + sin(t * 3) * 5, smile: -0.05, hop: abs(sin(t * 2.6)) * 1.5 }); break
     case 'dance': { const b = t * 6.6; Object.assign(q, { hop: abs(sin(b)) * 7, tilt: sin(b) * 11, sy: 1 - abs(Math.cos(b)) * 0.08, sx: 1 + abs(Math.cos(b)) * 0.07, armL: 70 + sin(b) * 60, armR: -70 + sin(b) * 60, legL: max(0, sin(b)) * 6, legR: max(0, -sin(b)) * 6, happy: 1, smile: 1, music: 1 }); break }
     case 'cheer': { const j = abs(sin(t * 5.2)); Object.assign(q, { hop: j * 22, sy: 0.92 + j * 0.16, sx: 1.08 - j * 0.14, armL: 150, armR: -150, legL: -j * 3, legR: -j * 3, happy: 1, smile: 1, open: 0.6 }); break }
+    case 'fly': Object.assign(q, { tilt: p.face * 14, sy: 1.06, sx: 0.96, armL: 120 + sin(t * 18) * 30, armR: -120 - sin(t * 18) * 30, legL: -4, legR: -4, stepL: -p.face * 4, stepR: -p.face * 4, smile: 0.8, pupil: 0.8 }); break
+    case 'point': { const j = sin(t * 5) * 6; Object.assign(q, { hop: sin(t * 2.2) * 4, tilt: p.face * 6, [p.face > 0 ? 'armR' : 'armL']: p.face * (-92 + j), smile: 0.9, open: 0.25, legL: -3, legR: -3, happy: t % 5 > 4.2 ? 1 : 0 }); break }
+    case 'read': Object.assign(q, { sy: 0.94 + breath * 0.02, sx: 1.04, hop: -6, stepL: -9, stepR: 9, armL: -28, armR: 28, book: 1, smile: 0.4, pupil: 0.6, eye: 0.85 }); break
+    case 'eat': { const c = t < 0.35 ? 1 : abs(sin(t * 11)); Object.assign(q, { open: t < 0.35 ? 1.5 : c * 0.8, sy: 0.96 + c * 0.07, sx: 1.06 - c * 0.06, armL: -40, armR: 40, happy: t > 1.5 ? 1 : 0, smile: 0.7 }); break }
     case 'pat': Object.assign(q, { tilt: sin(t * 5) * 6, sy: 0.95, sx: 1.04, happy: 1, smile: 1, armL: 34, armR: -34 }); break
   }
   return q
@@ -51,15 +58,21 @@ function pose(mode: Mode, t: number, p: Pet): Pose {
 type Bit = { kind: 'ember' | 'dust' | 'z' | 'tune' | 'heart'; x: number; y: number; vx: number; vy: number; age: number; life: number; size: number; hue: number }
 
 type Said = { title: string; body: string }
+/** What is open above it. */
+type Panel = { kind: 'menu' } | { kind: 'more' } | { kind: 'text'; text: string; from: 'selected' | 'copied' | null } | { kind: 'given'; given: Given } | { kind: 'wrong'; text: string }
+
+const WITH_TEXT: [string, string][] = [['Açıkla', 'Bu yazıyı bana basitçe açıkla.'], ['Çevir', 'Bu yazıyı çevir: Türkçeyse İngilizceye, değilse Türkçeye. Sadece çeviriyi yaz.'], ['Özetle', 'Bu yazıyı birkaç cümlede özetle.'], ['Düzelt', 'Bu yazının yazım ve anlatım hatalarını düzelt, dilini değiştirme. Sadece düzeltilmiş hâlini yaz.']]
 
 export function Little() {
   const root = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [said, setSaid] = useState<Said | null>(null)
-  const [menu, setMenu] = useState(false)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [f, setF] = useState(NO_FEED)
+  const wear = f.wear
   const [asleep, setAsleep] = useState(false)
-  const shown = useRef({ said, menu })
-  shown.current = { said, menu }
+  const shown = useRef({ said, panel, hungry: false })
+  Object.assign(shown.current, { said, panel })
   const pet = useRef(new Pet()).current
 
   useEffect(() => {
@@ -67,7 +80,7 @@ export function Little() {
     let world: World | null = inApp ? null : { l: 0, t: 0, r: innerWidth, b: innerHeight - 20, ledge: null }
     let cursor = { x: 0, y: 0 }
     let told = 0
-    const mood: Mood = { busy: false, voice: false, music: false, note: false, night: false }
+    const mood: Mood = { busy: false, voice: false, music: false, note: false, night: false, focus: false, hold: false }
     let noteOver = 0
     let first = true
     let held: { id: number; dx: number; dy: number; x0: number; y0: number; at: number; far: boolean; trail: { x: number; y: number; at: number }[] } | null = null
@@ -89,7 +102,8 @@ export function Little() {
         cursor = { x: d.cursor[0] / k, y: d.cursor[1] / k }
         world = { l, t, r, b, ledge: d.front ? { l: d.front[0] / k + 8, t: d.front[1] / k, r: d.front[2] / k - 8 } : null }
       }),
-      feed((f: Feed) => { mood.busy = f.busy || !!f.work; mood.voice = !!f.voice }),
+      listen<number[][]>('guide', ({ payload }) => { if (world) { const k = dpr(); pet.lead(payload.map((s) => s.map((v) => v / k)), world); if (payload.length) setPanel(null) } }),
+      feed((f: Feed) => { setF(f); mood.focus = !!f.focus && !f.focus.timer; mood.busy = f.busy || !!f.work; mood.voice = !!f.voice }),
       listen<{ playing: boolean } | null>('music', ({ payload }) => { mood.music = !!payload?.playing }),
       listen<Said>('note', ({ payload }) => { setSaid(payload); mood.note = true; noteOver = performance.now() + 9000 }),
     ] : []
@@ -100,7 +114,6 @@ export function Little() {
       if (e.button !== 0 || !world) return
       const el = e.currentTarget as Element
       el.setPointerCapture(e.pointerId)
-      setMenu(false)
       held = { id: e.pointerId, dx: e.screenX - pet.x, dy: e.screenY - pet.y, x0: e.screenX, y0: e.screenY, at: performance.now(), far: false, trail: [] }
     }
     let [rub, rubAt] = [0, 0]
@@ -113,7 +126,7 @@ export function Little() {
         return
       }
       if (!(e.buttons & 1)) return up()
-      if (!held.far && Math.hypot(e.screenX - held.x0, e.screenY - held.y0) > 6) { held.far = true; pet.grab() }
+      if (!held.far && Math.hypot(e.screenX - held.x0, e.screenY - held.y0) > 6) { held.far = true; setPanel(null); pet.grab() }
       if (!held.far) return
       held.trail.push({ x: e.screenX, y: e.screenY, at: now })
       while (held.trail.length > 2 && now - held.trail[0].at > 90) held.trail.shift()
@@ -131,12 +144,12 @@ export function Little() {
       } else if (clickTimer) { clearTimeout(clickTimer); clickTimer = 0; void host.showMain().catch(() => {}) }
       else clickTimer = window.setTimeout(() => {
         clickTimer = 0
-        pet.react(pet.mode === 'sleep' ? 'wake' : 'cheer')
-        if (shown.current.said) { setSaid(null); void host.showMain().catch(() => {}) } else void host.showQuick().catch(() => {})
+        if (pet.mode === 'sleep') pet.react('wake')
+        if (shown.current.said) { setSaid(null); void host.showMain().catch(() => {}) } else setPanel((p) => (p ? null : { kind: 'menu' }))
       }, 240)
     }
     const body = root.current!.querySelector('.little-body') as HTMLElement
-    const ctxMenu = (e: Event) => { e.preventDefault(); setMenu((m) => !m) }
+    const ctxMenu = (e: Event) => { e.preventDefault(); setPanel((p) => (p?.kind === 'more' ? null : { kind: 'more' })) }
     const handlers: [string, (e: never) => void][] = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['contextmenu', ctxMenu]]
     for (const [n, f] of handlers) body.addEventListener(n, f as EventListener)
     const noMenu = (e: Event) => e.preventDefault()
@@ -145,6 +158,7 @@ export function Little() {
     const paint = (dt: number, now: number, ox: number, oy: number) => {
       const t = now / 1000
       const goal = pose(pet.mode, pet.t, pet)
+      if (shown.current.hungry) Object.assign(goal, { open: 1.3, pupil: 0.95, eye: 1.1, armL: 110, armR: -110, happy: 0 })
       const k = 1 - Math.exp(-dt * (pet.mode === 'land' ? 34 : 16))
       for (const n of Object.keys(goal) as (keyof Pose)[]) cur[n] += (goal[n] - cur[n]) * k
       // Its flame swings behind every movement.
@@ -159,7 +173,7 @@ export function Little() {
       // It watches the mouse.
       const [ex, ey] = [cursor.x - pet.x, cursor.y - (pet.y - 40)]
       const far = Math.hypot(ex, ey) || 1
-      const gaze = pet.mode === 'walk' || pet.mode === 'roll' ? [pet.face * 4, 0] : pet.mode === 'look' ? [sin(pet.t * 1.8) * 5, -1] : pet.mode === 'think' ? [sin(t * 0.8) * 3, -4] : [(ex / far) * min(4.5, far / 40), (ey / far) * min(4, far / 40)]
+      const gaze = pet.mode === 'walk' || pet.mode === 'roll' ? [pet.face * 4, 0] : pet.mode === 'look' ? [sin(pet.t * 1.8) * 5, -1] : pet.mode === 'think' ? [sin(t * 0.8) * 3, -4] : pet.mode === 'read' ? [sin(t * 1.1) * 3.5, 4.5] : pet.mode === 'fly' || pet.mode === 'point' ? [pet.face * 4.5, -1] : [(ex / far) * min(4.5, far / 40), (ey / far) * min(4, far / 40)]
       const faceX = pet.mode === 'walk' || pet.mode === 'roll' ? pet.face * 5 : gaze[0] * 0.8
 
       $('all').setAttribute('transform', `translate(${FOOT.x} ${FOOT.y - cur.hop}) rotate(${cur.tilt}) scale(${cur.sx} ${cur.sy}) translate(${-FOOT.x} ${-FOOT.y})`)
@@ -178,14 +192,16 @@ export function Little() {
       for (const id of ['pupL', 'pupR']) { $(id).setAttribute('transform', `translate(${gaze[0]} ${gaze[1]}) scale(0.145) translate(-50 -50)`); $(id + 'h').setAttribute('points', hex.hex) }
       const [m, o] = [cur.smile * 6, max(0, cur.open) * 9]
       $('mouth').setAttribute('d', `M53 88 Q60 ${88 + m} 67 88 Q60 ${88 + m + o * 1.7} 53 88 Z`)
+      $('book').setAttribute('opacity', String(cur.book))
+      $('specs')?.setAttribute('opacity', String(cur.book))
       $('phones').setAttribute('opacity', String(cur.music))
-      const grounded = !['jump', 'fall', 'held'].includes(pet.mode)
+      const grounded = !['jump', 'fall', 'held', 'fly', 'point'].includes(pet.mode)
       $('shadow').setAttribute('opacity', grounded ? String(0.34 - min(0.2, max(0, cur.hop) * 0.012)) : '0')
       const b = root.current!.querySelector('.little-body') as HTMLElement
       b.style.visibility = 'visible' // not before it has a shape
       b.style.transform = `translate(${ox - SIZE / 2}px, ${oy - 117.5 * UNIT}px)`
       const tip = root.current!.querySelector('.little-tip') as HTMLElement | null
-      if (tip) { tip.style.left = `${max(4, min(W - tip.offsetWidth - 4, ox - tip.offsetWidth / 2))}px`; tip.style.bottom = `${min(H - tip.offsetHeight - 2, H - oy + SIZE - 8)}px` }
+      if (tip) { tip.style.left = `${max(4, min(W - tip.offsetWidth - 4, ox - tip.offsetWidth / 2))}px`; const [h, up] = [tip.offsetHeight, oy - SIZE + 6]; tip.style.top = `${up - h >= 2 ? up - h : oy + 8 + h <= H ? oy + 8 : max(2, H - h - 2)}px` }
     }
 
     const sparkle = (dt: number, now: number, ox: number, oy: number) => {
@@ -201,7 +217,8 @@ export function Little() {
         if (pet.mode === 'sleep') { if (r < 0.1) spawn('z', ox + 18, top + 6, 9, -20, 2.4, 9 + r * 50) }
         else if (pet.mode === 'dance') { if (r < 0.4) spawn('tune', ox + (r < 0.2 ? -26 : 26), top + 12, (r - 0.2) * 60, -34, 1.6, 15) }
         else if (pet.mode === 'pat') { if (r < 0.5) spawn('heart', ox + (Math.random() - 0.5) * 50, top + 14, (Math.random() - 0.5) * 20, -38, 1.3, 13) }
-        else if (pet.mode === 'cheer') burst('ember', 2, ox, top + 20, 110)
+        else if (pet.mode === 'fly') burst('ember', 3, ox, oy - 8, 60)
+        else if (pet.mode === 'cheer' || pet.mode === 'eat') burst('ember', 2, ox, top + 20, 110)
         else if (r < (pet.mode === 'walk' || pet.mode === 'roll' ? 0.35 : 0.14)) spawn('ember', ox + (Math.random() - 0.5) * 12, top + 6, (Math.random() - 0.5) * 14, -22 - r * 60, 1.3, 1.6)
         if (pet.mode === 'roll' || (pet.mode === 'walk' && r < 0.2)) spawn('dust', ox - pet.face * 18, oy - 3, -pet.face * 22, -10, 0.6, 3)
       }
@@ -252,8 +269,8 @@ export function Little() {
     let last = performance.now()
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick)
-      // Asleep or standing around it needs fewer pictures.
-      const gap = pet.mode === 'sleep' ? 60 : ['idle', 'sit', 'look', 'think'].includes(pet.mode) && !bits.length ? 28 : 0
+      // Standing around it needs fewer pictures; asleep hardly any.
+      const gap = pet.mode === 'sleep' ? 90 : ['idle', 'sit', 'look', 'think', 'read', 'listen'].includes(pet.mode) ? 38 : ['walk', 'dance', 'point', 'wave'].includes(pet.mode) ? 20 : 0
       // Told nothing for a while: the window is hidden, behind a game or a film.
       if (!world || now - drawn < gap || (inApp && now - told > 5000)) return
       drawn = now
@@ -262,7 +279,8 @@ export function Little() {
       try {
         if (first) { first = false; pet.reset(world); pet.y = world.t + 130; pet.set('fall') }
         mood.night = [23, 0, 1, 2, 3, 4, 5].includes(new Date().getHours())
-        if (mood.note && now > noteOver) { mood.note = false; if (!shown.current.menu) setSaid(null) }
+        if (mood.note && now > noteOver) { mood.note = false; setSaid(null) }
+        mood.hold = !!shown.current.panel || shown.current.hungry
         pet.step(dt, world, mood)
         const { left, top } = local()
         const k = dpr()
@@ -272,7 +290,7 @@ export function Little() {
         const [ox, oy] = inApp ? [pet.x - px, pet.y - py] : [W / 2, H]
         if (pet.mode !== was) {
           if ((pet.mode === 'land' || pet.mode === 'dizzy') && pet.hit > 0.1) burst('dust', 8, ox, oy - 4, 70)
-          if (pet.mode === 'cheer') burst('ember', 18, ox, oy - 60, 150)
+          if (pet.mode === 'cheer' || pet.mode === 'eat') burst('ember', 18, ox, oy - 60, 150)
           if (pet.mode === 'dizzy') burst('ember', 14, ox, oy - 30, 170)
           setAsleep(pet.mode === 'sleep')
           was = pet.mode
@@ -304,57 +322,75 @@ export function Little() {
     }
   }, [pet])
 
-  const pick = (f: () => void) => () => { setMenu(false); f() }
+  // Left open and forgotten, it folds up.
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!panel || over) return
+    const t = setTimeout(() => setPanel(null), 12_000)
+    return () => clearTimeout(t)
+  }, [panel, over])
+  const pick = (f: () => void) => () => { setPanel(null); f() }
+  const look = (text: string, shown: string) => pick(() => please({ do: 'ask', text, shown, look: true }))
+  const words = async () => {
+    const got = await host.selected().catch(() => null)
+    setPanel(got ? { kind: 'text', text: got[0], from: got[1] } : { kind: 'text', text: '', from: null })
+  }
+  const take = async (e: DragEvent) => {
+    e.preventDefault()
+    shown.current.hungry = false
+    const file = e.dataTransfer.files[0]
+    if (!file) return
+    pet.react('eat')
+    try {
+      setPanel({ kind: 'given', given: await readGiven(file) })
+    } catch (x) {
+      setPanel({ kind: 'wrong', text: (x as Error).message })
+    }
+  }
+  const hunger = (on: boolean) => (e: DragEvent) => { e.preventDefault(); shown.current.hungry = on }
   return (
-    <div className="little" ref={root} style={{ width: W, height: H }}>
+    <div className="little" ref={root} style={{ width: W, height: H }} onDragEnter={hunger(true)} onDragOver={hunger(true)} onDragLeave={hunger(false)} onDrop={(e) => void take(e)}>
       <canvas ref={canvas} style={{ width: W, height: H }} />
-      {menu ? (
-        <div className="little-tip little-menu" role="menu">
-          <button role="menuitem" onClick={pick(() => void host.showQuick())}>Bir şey sor</button>
-          <button role="menuitem" onClick={pick(() => void host.showMain())}>Iris'i aç</button>
-          <button role="menuitem" onClick={pick(() => pet.react(asleep ? 'wake' : 'sleep'))}>{asleep ? 'Uyan' : 'Uyu'}</button>
-          <button role="menuitem" onClick={pick(() => void emitTo('main', 'float-hide', 'pet'))}>Gizle</button>
+      {panel ? (
+        <div className="little-tip little-panel" key={panel.kind} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
+          {panel.kind === 'menu' && (
+            <div className="grid-4">
+              <button onClick={look('Ekranıma bak: oradaki soruyu bul ve adım adım çöz.', 'Ekrandaki soruyu çöz')}><ScanText size={22} /><span>Soruyu çöz</span></button>
+              <button onClick={look('Ekranıma bak ve şimdi ne yapmam gerektiğini ekranda işaretleyerek göster (draw_on_screen).', 'Ekranda ne yapacağım?')}><MousePointerClick size={22} /><span>Yol göster</span></button>
+              <button onClick={() => void words()}><Languages size={22} /><span>Seçtiğim yazı</span></button>
+              <button onClick={pick(() => void host.islandOpen().catch(() => {}))}><PenLine size={22} /><span>Yaz</span></button>
+              <button onClick={pick(() => please({ do: 'voice' }))}><Mic size={22} /><span>Konuş</span></button>
+              <button onClick={pick(() => please({ do: 'focus', minutes: f.focus ? 0 : 25 }))}><Timer size={22} /><span>{f.focus ? 'Bitir' : 'Odaklan'}</span></button>
+              <button disabled={!f.cards} onClick={pick(() => please({ do: 'review' }))}><Layers size={22} /><span>{f.cards ? `${f.cards} kart` : 'Kart yok'}</span></button>
+              <button onClick={() => setPanel({ kind: 'more' })}><MoreHorizontal size={22} /><span>Diğer</span></button>
+            </div>
+          )}
+          {panel.kind === 'more' && (
+            <div className="little-menu">
+              <button onClick={pick(() => void host.showMain())}><AppWindow size={16} /> Iris'i aç</button>
+              <button onClick={pick(() => pet.react(asleep ? 'wake' : 'sleep'))}>{asleep ? 'Uyandır' : 'Uyut'}</button>
+              <button onClick={pick(() => please({ do: 'hide', what: 'pet' }))}>Gizle</button>
+            </div>
+          )}
+          {panel.kind === 'text' && (panel.from ? (
+            <div className="little-text">
+              <small>{panel.from === 'selected' ? 'Seçtiğin yazı' : 'Son kopyaladığın yazı'}</small>
+              <p>{panel.text.slice(0, 200)}</p>
+              <div className="pair">{WITH_TEXT.map(([name, say]) => <button key={name} onClick={pick(() => please({ do: 'ask', text: `${say}\n\n"""\n${panel.text}\n"""`, shown: `${name}: ${panel.text.slice(0, 60)}` }))}>{name}</button>)}</div>
+            </div>
+          ) : <p className="little-hint">Önce bir yerde yazı seç ya da kopyala, sonra yine bana bas.</p>)}
+          {panel.kind === 'given' && (
+            <div className="little-text">
+              <small>Aldım</small>
+              <p>{panel.given.name}</p>
+              <div className="pair">{deeds(panel.given).map(([name, say]) => <button key={name} onClick={pick(() => please({ do: 'given', text: say, shown: `${name}: ${panel.given.name}`, given: panel.given }))}>{name}</button>)}</div>
+            </div>
+          )}
+          {panel.kind === 'wrong' && <p className="little-hint">{panel.text}</p>}
         </div>
       ) : said && <button className="little-tip little-said" key={said.title + said.body} onClick={() => { setSaid(null); void host.showMain() }}><b>{said.title}</b>{said.body}</button>}
       <div className="little-body" style={{ width: SIZE, height: SIZE, visibility: 'hidden' }}>
-        <svg viewBox="0 0 120 120" width={SIZE} height={SIZE} aria-label="Iris">
-          <defs>
-            <radialGradient id="skin" cx="36%" cy="26%" r="82%"><stop offset="0" stopColor="#ffa066" /><stop offset="0.45" stopColor="#ff5b2e" /><stop offset="1" stopColor="#c8330c" /></radialGradient>
-            <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#ff5b2e" /><stop offset="0.5" stopColor="#ff8f3c" /><stop offset="1" stopColor="#ffd27a" /></linearGradient>
-          </defs>
-          <ellipse data-p="shadow" cx="60" cy="114" rx="27" ry="4" fill="#000" opacity="0.3" />
-          <g data-p="all">
-            <g data-p="legL"><path d="M49 102v7q0 4-5 4h-2q0-5 4-6" stroke="#7a1f06" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" /></g>
-            <g data-p="legR"><path d="M71 102v7q0 4 5 4h2q0-5-4-6" stroke="#7a1f06" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" /></g>
-            <g data-p="ball">
-            <g data-p="tuft"><path d="M46 52C42 40 49 37 49 28c6 3 8 8 8 12 1-9 2-15 9-21-1 9 8 12 8 22 2-2 3-4 3-7 5 7 2 14-3 19Z" fill="url(#flame)" /><path d="M55 52c-2-7 3-8 4-15 5 5 8 9 6 16Z" fill="#ffe9b8" opacity="0.85" /></g>
-            <g data-p="armL"><path d="M28 80v15" stroke="#d63d12" strokeWidth="9" strokeLinecap="round" /></g>
-            <g data-p="armR"><path d="M92 80v15" stroke="#d63d12" strokeWidth="9" strokeLinecap="round" /></g>
-              <path d="M60 42c21 0 34 15 34 34 0 20-14 32-34 32S26 96 26 76c0-19 13-34 34-34Z" fill="url(#skin)" />
-              <ellipse cx="60" cy="97" rx="18" ry="8" fill="#ffb07a" opacity="0.28" />
-              <ellipse cx="46" cy="53" rx="9" ry="4.5" fill="#fff" opacity="0.3" transform="rotate(-28 46 53)" />
-              <g data-p="face">
-                <ellipse cx="37" cy="85" rx="5.5" ry="3.2" fill="#ffc09a" opacity="0.5" />
-                <ellipse cx="83" cy="85" rx="5.5" ry="3.2" fill="#ffc09a" opacity="0.5" />
-                <g data-p="eyes">
-                  {(['L', 'R'] as const).map((s) => (
-                    <g data-p={`eye${s}`} key={s}>
-                      <ellipse rx="9.5" ry="11.5" fill="#fff8f0" />
-                      <g data-p={`pup${s}`}>
-                        <circle cx="50" cy="50" r="46" fill="#2a0d02" />
-                        <polygon data-p={`pup${s}h`} fill="#ff8a45" />
-                        <circle cx="36" cy="32" r="13" fill="#fff" />
-                      </g>
-                    </g>
-                  ))}
-                </g>
-                <g data-p="joy" opacity="0" fill="none" stroke="#2a0d02" strokeWidth="4" strokeLinecap="round"><path d="M40 75q8-10 16 0" /><path d="M64 75q8-10 16 0" /></g>
-                <path data-p="mouth" d="M53 88Q60 92 67 88Z" fill="#5c1403" stroke="#2a0d02" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-              </g>
-            </g>
-            <g data-p="phones" opacity="0"><path d="M27 72C27 34 93 34 93 72" fill="none" stroke="#1a1a1c" strokeWidth="5" /><rect x="20" y="66" width="12" height="22" rx="6" fill="#1a1a1c" /><rect x="88" y="66" width="12" height="22" rx="6" fill="#1a1a1c" /></g>
-          </g>
-        </svg>
+        <Body size={SIZE} wear={wear} />
       </div>
     </div>
   )

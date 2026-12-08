@@ -126,9 +126,6 @@ details.did[open] > pre { animation: rise 0.35s var(--ease); }
 .voice .heard { animation: rise 0.45s var(--ease); }
 .voice > header, .voice .ask > * { animation: rise 0.7s var(--ease) calc(0.45s + sibling-index() * 60ms) backwards; }
 
-/* quick bar */
-.quick { animation: drop 0.35s var(--ease); }
-.quick-answer .prose { animation: rise 0.4s var(--ease); }
 @keyframes drop { from { opacity: 0; scale: 0.96; translate: 0 -10px; } }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }

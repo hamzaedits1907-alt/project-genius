@@ -1,1 +1,1 @@
-{ "identifier": "default", "windows": ["main", "quick", "overlay", "island", "pet"], "permissions": ["core:default"] }
+{ "identifier": "default", "windows": ["main", "overlay", "island", "pet"], "permissions": ["core:default"] }

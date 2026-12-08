@@ -311,12 +311,7 @@ input[type='range'] { accent-color: var(--accent); padding: 0; border: 0; backgr
 .files button:hover, .files button[aria-current='true'] { background: var(--raised); color: var(--text); }
 .viewer { flex: 1.4; overflow: auto; background: var(--ground); border-radius: 12px; padding: 12px; min-height: 0; }
 
-/* quick bar and screen drawing */
-.quick { height: 100%; padding: 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); }
-.quick form { display: flex; align-items: center; gap: 12px; }
-.quick form input { border: 0; background: none; font: 500 22px var(--display); padding: 8px 0; outline: none; }
-.quick-answer { flex: 1; overflow-y: auto; min-height: 0; }
-.quick .quiet { align-self: flex-end; padding: 4px 8px; font-size: 14px; }
+/* screen drawing */
 html[data-page='overlay'] .ink-line { stroke-width: 6; }
 html[data-page='overlay'] .ink-edge { stroke: rgb(13 13 14 / 0.75); stroke-width: 11; }
 html[data-page='overlay'] .note { background: var(--ground); color: var(--text); padding: 10px 16px; border-radius: 12px; font-size: 18px; max-width: 360px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }

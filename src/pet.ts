@@ -3,8 +3,8 @@
 /** Screen space in page pixels. The ledge is the top of the window in front. */
 export type World = { l: number; t: number; r: number; b: number; ledge: { l: number; r: number; t: number } | null }
 /** What goes on with Iris and around it. */
-export type Mood = { busy: boolean; voice: boolean; music: boolean; note: boolean; night: boolean }
-export type Mode = 'idle' | 'walk' | 'roll' | 'sit' | 'look' | 'stretch' | 'sneeze' | 'sleep' | 'wake' | 'jump' | 'fall' | 'land' | 'dizzy' | 'held' | 'listen' | 'wave' | 'think' | 'dance' | 'cheer' | 'pat'
+export type Mood = { busy: boolean; voice: boolean; music: boolean; note: boolean; night: boolean; /** The person concentrates: it reads beside them. */ focus?: boolean; /** Something of it is open: it stays where it is. */ hold?: boolean }
+export type Mode = 'idle' | 'walk' | 'roll' | 'sit' | 'look' | 'stretch' | 'sneeze' | 'sleep' | 'wake' | 'jump' | 'fall' | 'land' | 'dizzy' | 'held' | 'listen' | 'wave' | 'think' | 'dance' | 'cheer' | 'pat' | 'fly' | 'point' | 'read' | 'eat'
 
 /** Half its width. */
 export const HALF = 30
@@ -14,7 +14,7 @@ const G = 2300
 const MAX = 2600
 const CALM: Mood = { busy: false, voice: false, music: false, note: false, night: false }
 /** How long each thing lasts at most. Nothing lasts for ever, except what the person or Iris is doing. */
-const LASTS: Record<Mode, number> = { idle: 5, walk: 14, roll: 6, sit: 16, look: 4, stretch: 1.6, sneeze: 1.5, sleep: 240, wake: 1.4, jump: 4, fall: 6, land: 0.45, dizzy: 2.4, held: 90, listen: 120, wave: 5, think: 300, dance: 24, cheer: 2.4, pat: 2 }
+const LASTS: Record<Mode, number> = { idle: 5, walk: 14, roll: 6, sit: 16, look: 4, stretch: 1.6, sneeze: 1.5, sleep: 240, wake: 1.4, jump: 4, fall: 6, land: 0.45, dizzy: 2.4, held: 90, listen: 120, wave: 5, think: 300, dance: 24, cheer: 2.4, pat: 2, fly: 8, point: 40, read: 120, eat: 2.2 }
 const AIR: Mode[] = ['jump', 'fall']
 const finite = (...n: number[]) => n.every(Number.isFinite)
 
@@ -31,6 +31,8 @@ export class Pet {
   /** How hard it came down, 0 to 1. */
   hit = 0
   perch: { l: number; t: number } | null = null
+  /** Places to show on the screen, one after the other. */
+  private path: { x: number; y: number; face: 1 | -1 }[] = []
   private goal = 0
   private wait = 2
   private hadNote = false
@@ -48,9 +50,16 @@ export class Pet {
 
   /** Put back where it can be seen, standing. */
   reset(w: World) {
-    Object.assign(this, { x: (w.l + w.r * 3) / 4, y: w.b, vx: 0, vy: 0, perch: null, hit: 0, placed: true })
+    Object.assign(this, { x: (w.l + w.r * 3) / 4, y: w.b, vx: 0, vy: 0, perch: null, hit: 0, placed: true, path: [] })
     this.set('idle')
     this.t = 0
+  }
+
+  /** Leads the way to things on the screen, given as left, top, right, bottom. None: it comes down again. */
+  lead(spots: number[][], w: World) {
+    const good = spots.filter((s) => s.length === 4 && finite(...s)).slice(0, 6)
+    this.path = good.map(([l, t, r, b]) => (r + 2 * HALF + 20 < w.r ? { x: r + HALF + 16, y: (t + b) / 2 + 48, face: -1 } : { x: l - HALF - 16, y: (t + b) / 2 + 48, face: 1 }))
+    this.bored = 0
   }
 
   grab() { this.bored = 0; this.perch = null; this.vx = this.vy = 0; this.set('held') }
@@ -63,7 +72,7 @@ export class Pet {
     this.set('fall')
   }
   /** Something nice was done to it. */
-  react(mode: 'pat' | 'cheer' | 'sleep' | 'wake') { if (this.mode !== 'held' && !AIR.includes(this.mode)) { this.bored = 0; this.set(mode) } }
+  react(mode: 'pat' | 'cheer' | 'sleep' | 'wake' | 'eat') { if (this.mode !== 'held' && !AIR.includes(this.mode)) { this.bored = 0; this.set(mode) } }
 
   private rand(a: number, b: number) { return a + (b - a) * this.random() }
 
@@ -83,15 +92,17 @@ export class Pet {
       if (mood.music && !this.hadMusic) this.want('dance')
       if (this.wasBusy && !mood.busy && !mood.voice) this.want('cheer')
       if (!AIR.includes(this.mode)) [this.hadNote, this.hadMusic, this.wasBusy] = [mood.note, mood.music, mood.busy]
-      if (AIR.includes(this.mode)) this.fly(dt, w)
+      if (this.path.length || this.mode === 'fly' || this.mode === 'point') this.show(dt)
+      else if (AIR.includes(this.mode)) this.fly(dt, w)
       else this.ground(dt, w, mood)
     }
+    if (this.t > LASTS[this.mode] && (this.mode === 'fly' || this.mode === 'point')) { this.path = []; this.set('fall') }
     if (this.t > LASTS[this.mode]) this.mode === 'held' || AIR.includes(this.mode) ? this.set('fall') : this.set('idle')
     if (AIR.includes(this.mode) && this.t > LASTS[this.mode]) this.reset(w)
     this.keepIn(w)
   }
 
-  private want(mode: Mode) { if (!AIR.includes(this.mode)) this.set(mode) }
+  private want(mode: Mode) { if (!AIR.includes(this.mode) && !this.path.length) this.set(mode) }
 
   private keepIn(w: World) {
     if (!finite(this.x, this.y)) return this.reset(w)
@@ -103,6 +114,23 @@ export class Pet {
     }
     if (this.y < w.t + TALL) { this.y = w.t + TALL; this.vy = Math.max(this.vy, 0) }
     if (this.y > w.b) { this.y = w.b; if (!AIR.includes(this.mode)) this.perch = null }
+  }
+
+  /** Flies to what it has to show and points at it. */
+  private show(dt: number) {
+    this.perch = null
+    this.vx = this.vy = 0
+    const g = this.path[0]
+    if (!g) return this.set('fall')
+    if (this.mode !== 'fly' && this.mode !== 'point') this.set('fly')
+    const k = 1 - Math.exp(-dt * 4)
+    const [dx, dy] = [g.x - this.x, g.y - this.y]
+    this.x += dx * k
+    this.y += dy * k
+    if (this.mode === 'fly') {
+      this.face = Math.abs(dx) > 4 ? (dx > 0 ? 1 : -1) : g.face
+      if (Math.hypot(dx, dy) < 8 || this.t > 3) { this.face = g.face; this.set('point') }
+    } else if (this.path.length > 1 && this.t > 6) { this.path.shift(); this.set('fly') }
   }
 
   private ledge(w: World) {
@@ -152,9 +180,12 @@ export class Pet {
     if (this.mode === 'land' || this.mode === 'dizzy' || this.mode === 'wake') return
     if (mood.voice) return this.set('listen')
     if (this.mode === 'listen') this.set('idle')
-    if (this.mode === 'wave' || this.mode === 'cheer' || this.mode === 'pat') return
+    if (['wave', 'cheer', 'pat', 'eat'].includes(this.mode)) return
     if (mood.busy) return this.set('think')
     if (this.mode === 'think') this.set('idle')
+    if (mood.hold) return this.set('idle')
+    if (mood.focus) return this.set('read')
+    if (this.mode === 'read') this.set('idle')
     if (this.mode === 'dance' && !mood.music) this.set('idle')
     if (this.mode === 'walk' || this.mode === 'roll') return this.go(dt, w)
     if (this.mode === 'sleep') { if (this.bored < 1) this.set('wake'); return }

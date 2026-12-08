@@ -7,8 +7,9 @@ import { cut } from './cut'
 import { host } from './host'
 import { OwnSettings } from './Meet'
 import { goOn, pause } from './work'
+import { finishTask } from './life'
 import { forget, KIND } from './memory'
-import { getState, patch, saveJobs, saveMemory, saveSettings, saveTasks, useIris, type Memory, type Task } from './store'
+import { getState, patch, saveJobs, saveMemory, saveSettings, saveTasks, useIris, type Memory } from './store'
 
 const newId = () => crypto.randomUUID().slice(0, 6)
 
@@ -55,7 +56,6 @@ export function PlanPage() {
   const proactive = useIris((s) => s.settings.proactive)
   const [title, setTitle] = useState('')
   const [due, setDue] = useState('')
-  const edit = (id: string, p: Partial<Task>) => saveTasks(tasks.map((t) => (t.id === id ? { ...t, ...p } : t)))
   const sorted = [...tasks].sort((a, b) => Number(!!a.done) - Number(!!b.done) || (a.due ?? '9').localeCompare(b.due ?? '9'))
   return (
     <section className="page">
@@ -69,7 +69,7 @@ export function PlanPage() {
       <ul className="rows">
         {sorted.map((t) => (
           <li key={t.id} className={t.done ? 'done' : ''}>
-            <button className="tick" role="checkbox" aria-checked={!!t.done} aria-label={t.title} onClick={() => edit(t.id, { done: !t.done })}>{t.done && <Check size={14} strokeWidth={3} />}</button>
+            <button className="tick" role="checkbox" aria-checked={!!t.done} aria-label={t.title} onClick={() => finishTask(t.id, !t.done)}>{t.done && <Check size={14} strokeWidth={3} />}</button>
             <span>{t.title}</span>
             {t.due && <time className={!t.done && new Date(t.due) < new Date() ? 'late' : ''}>{new Date(t.due).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</time>}
             <button className="icon" aria-label={`Sil: ${t.title}`} onClick={() => saveTasks(tasks.filter((x) => x.id !== t.id))}><Trash2 size={16} /></button>
@@ -82,7 +82,7 @@ export function PlanPage() {
       <ul className="rows">
         {[...jobs].sort((a, b) => a.at.localeCompare(b.at)).map((j) => (
           <li key={j.id}>
-            <span>{j.id === 'sabah' ? 'Sabah özeti: takvim, plan ve bugün önemli olanlar' : j.about}<small>{j.own ? 'Kendi fikri' : 'Sen istedin'}{j.repeat && `, ${{ daily: 'her gün', weekdays: 'hafta içi', weekly: 'her hafta' }[j.repeat]}`}</small></span>
+            <span>{j.id === 'sabah' ? 'Sabah özeti: takvim, plan ve bugün önemli olanlar' : j.id === 'aksam' ? 'Akşam özeti: günün nasıl geçti' : j.id === 'film' ? 'Haftanın filmi' : j.about}<small>{j.own ? 'Kendi fikri' : 'Sen istedin'}{j.repeat && `, ${{ daily: 'her gün', weekdays: 'hafta içi', weekly: 'her hafta' }[j.repeat]}`}</small></span>
             <time>{new Date(j.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</time>
             <button className="icon" aria-label="Sil" onClick={() => saveJobs(jobs.filter((x) => x.id !== j.id))}><Trash2 size={16} /></button>
           </li>
@@ -171,7 +171,7 @@ export function SettingsPage() {
       <OwnSettings />
       <h2>Hep yanında</h2>
       <Switch on={s.island} set={(island) => saveSettings({ island })} note="Ekranın üstündeki siyah hap. Iris'in ne yaptığını, çalan şarkıyı ve haberleri gösterir.">Üstteki ada</Switch>
-      <Switch on={s.pet} set={(pet) => saveSettings({ pet })} note="Masaüstünde gezer. Tıklayınca soru sorarsın, tutup taşıyabilir ya da fırlatabilirsin.">Masaüstü karakteri</Switch>
+      <Switch on={s.pet} set={(pet) => saveSettings({ pet })} note="Masaüstünde gezer. Tıklayınca ekrandaki soruyu çözer, yol gösterir, seçtiğin yazıyı açıklar. Üstüne dosya bırakabilirsin.">Masaüstü karakteri</Switch>
       <Switch on={s.wake} set={(on) => void listenForName(on)} note="Adını Windows bu bilgisayarda dinler. Sen seslenene kadar ses hiçbir yere gitmez.">"Hey Iris" deyince uyansın</Switch>
       {wakeBad && <p className="none" role="alert">Mikrofonu dinleyemiyorum: {wakeBad}</p>}
       <h2>Yapay zekâ</h2>

@@ -189,7 +189,7 @@ fn open_url(url: String) -> Res<()> {
 // ---------------------------------------------------------------- screen
 
 fn own_windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    ["main", "quick", "island", "pet"].iter().filter_map(|l| app.get_webview_window(l)).collect()
+    ["main", "island", "pet"].iter().filter_map(|l| app.get_webview_window(l)).collect()
 }
 
 #[tauri::command]
@@ -265,6 +265,11 @@ async fn draw(app: AppHandle, iris: State<'_, Iris>, drawing: Value) -> Res<()> 
     };
     overlay.set_position(tauri::PhysicalPosition::new(x, y)).map_err(err)?;
     overlay.set_size(tauri::PhysicalSize::new(w, h)).map_err(err)?;
+    let spots: Vec<[i32; 4]> = drawing["marks"].as_array().into_iter().flatten().filter_map(|m| {
+        let at: [f64; 4] = serde_json::from_value(m["at"].clone()).ok()?;
+        Some([x + (at[0] * w as f64 / 1000.0) as i32, y + (at[1] * h as f64 / 1000.0) as i32, x + (at[2] * w as f64 / 1000.0) as i32, y + (at[3] * h as f64 / 1000.0) as i32])
+    }).collect();
+    let _ = app.emit_to("pet", "guide", spots);
     iris.drawings.lock().unwrap().push(drawing);
     if let Some(main) = app.get_webview_window("main") {
         if main.is_visible().unwrap_or(false) {
@@ -299,6 +304,7 @@ fn hide_overlay(app: &AppHandle) {
     app.state::<Iris>().drawings.lock().unwrap().clear();
     if let Some(o) = app.get_webview_window("overlay") {
         let _ = app.emit_to("overlay", "clear", ());
+        let _ = app.emit_to("pet", "guide", Vec::<[i32; 4]>::new());
         let _ = o.hide();
     }
 }
@@ -310,34 +316,16 @@ async fn clear_screen(app: AppHandle) {
 
 // ---------------------------------------------------------------- windows
 
-fn toggle_quick(app: &AppHandle) {
-    let Some(q) = app.get_webview_window("quick") else { return };
-    if q.is_visible().unwrap_or(false) {
-        let _ = q.hide();
-    } else {
-        let _ = q.center();
-        let _ = q.show();
-        let _ = q.set_focus();
-    }
-}
-
 #[tauri::command]
 async fn show_main(app: AppHandle) {
     bring(&app);
 }
 
-fn bring(app: &AppHandle) {
+pub(crate) fn bring(app: &AppHandle) {
     if let Some(m) = app.get_webview_window("main") {
         let _ = m.unminimize();
         let _ = m.show();
         let _ = m.set_focus();
-    }
-}
-
-#[tauri::command]
-async fn hide_quick(app: AppHandle) {
-    if let Some(q) = app.get_webview_window("quick") {
-        let _ = q.hide();
     }
 }
 
@@ -384,7 +372,7 @@ pub fn run() {
             if !std::env::args().any(|a| a == "--hidden") {
                 bring(app.handle());
             }
-            let menu = MenuBuilder::new(app).text("open", "Iris'i aç").text("quick", "Hızlı sor").separator().text("quit", "Tamamen kapat").build()?;
+            let menu = MenuBuilder::new(app).text("open", "Iris'i aç").text("ask", "Hızlı sor").separator().text("quit", "Tamamen kapat").build()?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().ok_or("no icon")?.clone())
                 .tooltip("Iris")
@@ -392,7 +380,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "open" => bring(app),
-                    "quick" => toggle_quick(app),
+                    "ask" => float::ask(app),
                     _ => app.exit(0),
                 })
                 .on_tray_icon_event(|tray, e| {
@@ -401,19 +389,9 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
-            WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("index.html#quick".into()))
-                .title("Iris")
-                .inner_size(640.0, 320.0)
-                .focused(false)
-                .decorations(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .visible(false)
-                .build()?;
             let keys = app.global_shortcut();
             // Another program may already own a shortcut; Iris still has to start.
-            for (combo, action) in [("ctrl+shift+space", toggle_quick as fn(&AppHandle)), ("ctrl+shift+x", hide_overlay)] {
+            for (combo, action) in [("ctrl+shift+space", float::ask as fn(&AppHandle)), ("ctrl+shift+x", hide_overlay)] {
                 if let Err(e) = keys.on_shortcut(combo, move |app, _, ev| {
                     if ev.state == ShortcutState::Pressed {
                         action(app)
@@ -443,7 +421,7 @@ pub fn run() {
         .register_uri_scheme_protocol("irisapp", |ctx, req| files::mini_app(ctx.app_handle(), req.uri().path()))
         .invoke_handler(tauri::generate_handler![
             has_key, set_key, cancel, ai_stream, web_search, web_read, open_url, look, draw, take_drawings, clear_screen,
-            show_main, hide_quick, float::floats, float::float_solid, float::float_alive, float::float_move, float::music_cover, float::show_quick, wake::wake, stay, notify, desk::open_app, desk::media_key, desk::find_files, desk::open_file, desk::make_image, desk::user_busy, desk::save_document, programs::program_list, programs::program_read, programs::program_do, phone::phone_send, phone::phone_answers, browser::browser_open, browser::browser_read, browser::browser_do, browser::browser_search, browser::browser_send, browser::browser_shot, browser::browser_show, browser::browser_clear, voice::voice_hear, voice::voice_say, files::load, files::save, files::remove, files::pick_workspace, files::workspace,
+            show_main, float::floats, float::float_solid, float::float_alive, float::float_move, float::music_cover, float::island_open, programs::selected, wake::wake, stay, notify, desk::open_app, desk::media_key, desk::find_files, desk::open_file, desk::make_image, desk::user_busy, desk::save_document, programs::program_list, programs::program_read, programs::program_do, phone::phone_send, phone::phone_answers, browser::browser_open, browser::browser_read, browser::browser_do, browser::browser_search, browser::browser_send, browser::browser_shot, browser::browser_show, browser::browser_clear, voice::voice_hear, voice::voice_say, files::load, files::save, files::remove, files::pick_workspace, files::workspace,
             files::ws_list, files::ws_read, files::ws_write, files::ws_run,
             google::google_status, google::google_setup, google::google_connect, google::google_calendar, mail::mail_account, mail::mail_connect,
             mail::mail_disconnect, mail::mail_folders, mail::mail_list, mail::mail_read, mail::mail_flag, mail::mail_move, mail::mail_save_file, mail::mail_send

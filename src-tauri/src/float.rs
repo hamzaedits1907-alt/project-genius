@@ -33,7 +33,7 @@ fn hwnd(w: &WebviewWindow) -> Option<HWND> {
 }
 
 fn build(app: &AppHandle, label: &str) -> Res<()> {
-    let (w, h) = if label == "island" { (460.0, 440.0) } else { (260.0, 230.0) };
+    let (w, h) = if label == "island" { (460.0, 640.0) } else { (300.0, 340.0) };
     let win = WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html#{label}").into()))
         .title("Iris")
         .inner_size(w, h)
@@ -45,6 +45,8 @@ fn build(app: &AppHandle, label: &str) -> Res<()> {
         .focused(false)
         .focusable(label == "island")
         .resizable(false)
+        // Files can be dropped on both.
+        .disable_drag_drop_handler()
         .build()
         .map_err(err)?;
     if let (Some(h), Ok(Some(m))) = (hwnd(&win).filter(|_| label == "island"), app.primary_monitor()) {
@@ -282,12 +284,25 @@ pub async fn music_cover() -> Option<String> {
     tokio::task::spawn_blocking(move || read().ok()).await.ok().flatten()
 }
 
-/// Opens the bar to ask something, or leaves it open.
-#[tauri::command]
-pub async fn show_quick(app: AppHandle) {
-    if let Some(q) = app.get_webview_window("quick") {
-        let _ = q.center();
-        let _ = q.show();
-        let _ = q.set_focus();
+/// Opens the island to ask something, or closes it again. Without it, Iris itself opens.
+pub fn ask(app: &AppHandle) {
+    let there = app.state::<Floats>().solid.lock().unwrap().contains_key("island") && !QUIET.load(Ordering::Relaxed);
+    match app.get_webview_window("island").filter(|_| there) {
+        Some(w) => {
+            let on = !w.is_focused().unwrap_or(false);
+            if on {
+                let _ = w.set_focus();
+            }
+            let _ = app.emit_to("island", "open", on);
+        }
+        None => crate::bring(app),
     }
+}
+
+#[tauri::command]
+pub async fn island_open(app: AppHandle) {
+    if app.get_webview_window("island").is_some_and(|w| w.is_focused().unwrap_or(false)) {
+        return;
+    }
+    ask(&app);
 }

@@ -10,6 +10,7 @@ import { ARTIST, artRequest, readArt } from './visuals/artist'
 import { faults } from './visuals/Drawing'
 import { evaluate } from './visuals/expression'
 import { build, facts, HELP } from './visuals/geometry'
+import { addExam, addGoal, dueCards, finishTask, keep, mark, startFocus, stopFocus, today } from './life'
 import { forget, recall } from './memory'
 import { SCENES } from './visuals/scenes'
 import { buildApp } from './visuals/builder'
@@ -76,8 +77,14 @@ const TOOLS: Tool[] = [
     description: 'Show how things belong together as a picture. cycle: what repeats. tree, mindmap: what belongs to what. venn: what overlaps.',
     parameters: p({ kind: pick('cycle', 'tree', 'mindmap', 'venn'), title: str('title'), items: list(p({ title: str('short; for timeline the date'), detail: str('one or two sentences; for compare a short list'), value: { ...num, description: 'the number, for charts and number cards' }, unit: str('unit of value'), parent: str('tree and mindmap: title of the item above it. venn: the circle it lies in, or "A + B" for the overlap; the circles themselves have none.') }, ['title'])) }),
   },
-  { name: 'quiz', description: 'Test them with multiple-choice questions, one at a time.', parameters: p({ title: str('title'), questions: list(p({ question: str('question, maths in $'), options: list({ type: 'string' }), answer: { ...num, description: 'index of the right option, from 0' }, why: str('why it is right') })) }) },
-  { name: 'flashcards', description: 'Cards to learn by heart: words, terms, dates.', parameters: p({ title: str('title'), cards: list(p({ front: str('question'), back: str('answer') })) }) },
+  { name: 'quiz', description: 'Test them with multiple-choice questions, one at a time. What they get wrong is kept by itself and comes back.', parameters: p({ title: str('title'), subject: str('school subject, like Matematik'), questions: list(p({ question: str('question, maths in $'), options: list({ type: 'string' }), answer: { ...num, description: 'index of the right option, from 0' }, why: str('why it is right') })) }) },
+  { name: 'flashcards', description: 'Cards to learn by heart: words, terms, dates.', parameters: p({ title: str('title'), subject: str('school subject, like Matematik'), cards: list(p({ front: str('question'), back: str('answer') })) }) },
+  { name: 'review', description: 'Go over the kept questions that are due today, as cards in the chat.', parameters: p({}) },
+  { name: 'keep_question', description: 'Keep a question they got wrong or did not know (in a photo of their work, for example), so that it comes back until it sits.', parameters: p({ question: str('the question, complete in itself, maths in $'), answer: str('the answer, short'), subject: str('school subject, like Matematik') }) },
+  { name: 'plan_exam', description: 'They have an exam: keeps it and spreads the learning over the days until then, as tasks.', parameters: p({ title: str('like Matematik sınavı'), date: str('2026-12-18'), topics: list({ type: 'string' }, 'only the subjects they named themselves, two to six words each; none named: empty') }, ['title', 'date']) },
+  { name: 'focus', description: 'Start a countdown on their screen: time to concentrate, or a plain timer. minutes 0 ends it.', parameters: p({ minutes: num, what: str('what for'), timer: { type: 'boolean', description: 'true for a plain timer (food, a break)' } }, ['minutes']) },
+  { name: 'add_goal', description: 'A habit they want to keep every day, or a goal to count up to.', parameters: p({ title: str('like Kitap oku'), target: { ...num, description: 'only for a goal: up to how many' } }, ['title']) },
+  { name: 'mark_goal', description: 'They did a habit today, or got on with a goal.', parameters: p({ id: str('id in brackets'), by: { ...num, description: 'goal: how many more' } }, ['id']) },
   {
     name: 'plot',
     description: 'Plot functions of x.',
@@ -146,9 +153,14 @@ export const toolSpecs = (place: Place, workspace: string | null) =>
 const DENIED = 'The person said no. Do not try again; carry on without it or ask what they prefer.'
 const newId = () => crypto.randomUUID().slice(0, 6)
 
+/** They pressed the button that means it: no need to ask once more. */
+let lookUntil = 0
+export const mayLookNow = () => { lookUntil = Date.now() + 60_000 }
+
 async function mayLook(approve: (a: Ask) => Promise<boolean>) {
   const { screen } = getState().settings
   if (screen !== 'ask') return screen === 'always'
+  if (Date.now() < lookUntil) return true
   return approve({ title: 'Ekranına bakayım mı?', detail: 'Ekranının bir görüntüsü, seçtiğin yapay zekâ sağlayıcısına gönderilecek.', yes: 'Bak' })
 }
 
@@ -249,7 +261,7 @@ export async function runTool(requestId: string, name: string, a: Args, chatId =
     }
     case 'finish_task':
       if (!s.tasks.some((t) => t.id === a.id)) return say('No such id.')
-      saveTasks(s.tasks.map((t) => (t.id === a.id ? { ...t, done: true } : t)))
+      finishTask(String(a.id))
       return say('Done.')
     case 'look_at_screen': {
       if (!(await mayLook(approve))) return say(DENIED)
@@ -283,6 +295,33 @@ export async function runTool(requestId: string, name: string, a: Args, chatId =
       // The chat draws it from the arguments, so they have to be there.
       const need = { worked_steps: 'steps', show_info: 'items', quiz: 'questions', flashcards: 'cards', plot: 'expressions', show_3d: 'parts' }[name as string]
       return say(need && !(Array.isArray(a[need]) && a[need].length) ? `Failed: ${need} must be a list with something in it.` : 'Shown in the chat.')
+    }
+    case 'review': {
+      const n = dueCards(s.life).length
+      return say(n ? `Shown in the chat: ${n} cards.` : 'There is nothing due today.')
+    }
+    case 'keep_question':
+      keep(String(a.question ?? ''), String(a.answer ?? ''), String(a.subject ?? ''))
+      return say('Kept. It comes back by itself.')
+    case 'plan_exam': {
+      const date = String(a.date ?? '').slice(0, 10)
+      if (!/^\d{4}-\d\d-\d\d$/.test(date) || isNaN(Date.parse(date))) return say('That date could not be read. Use 2026-12-18.')
+      const n = addExam(String(a.title ?? 'Sınav'), date, Array.isArray(a.topics) ? a.topics.map(String).slice(0, 12) : [])
+      return say(n ? `Kept, and ${n} study tasks added to their plan (each at 17:00), the last one the day before.` : 'Kept. There is no day left to plan.')
+    }
+    case 'focus':
+      if (!(Number(a.minutes) > 0)) { stopFocus(); return say('Ended.') }
+      startFocus(Number(a.minutes), String(a.what ?? ''), !!a.timer)
+      return say(`Started: ${a.minutes} minutes. They see it at the top of their screen and are told when it is over.`)
+    case 'add_goal':
+      addGoal(String(a.title ?? '').trim() || 'Hedef', Number(a.target) > 0 ? Number(a.target) : undefined)
+      return say('Added. They see it under Sen.')
+    case 'mark_goal': {
+      const g = s.life.goals.find((x) => x.id === a.id)
+      if (!g) return say('No such id.')
+      // Already marked today: marking again would undo it.
+      if (g.target || !g.marks.includes(today())) mark(g.id, Number(a.by) || 1)
+      return say('Marked.')
     }
     case 'make_image': {
       const id = `image-${crypto.randomUUID()}`

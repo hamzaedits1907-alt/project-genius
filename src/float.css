@@ -81,6 +81,39 @@ html:is([data-page='island'], [data-page='pet']), html:is([data-page='island'], 
 button.little-said { padding: 10px 14px; text-align: left; font-size: 13px; line-height: 1.4; color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 button.little-said:hover { background: #1a1a1c; }
 .little-said b { display: block; color: var(--text); font-weight: 600; }
-.little-menu { display: flex; flex-direction: column; padding: 5px; width: 138px; }
-.little-menu button { background: none; text-align: left; font-size: 13px; line-height: 1.2; padding: 7px 10px; border-radius: 11px; }
-.little-menu button:hover { background: var(--lift); }
+.little-panel { width: 284px; max-width: none; border-radius: 22px; padding: 8px; }
+.little-panel .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.little-panel button { background: none; border-radius: 14px; font-size: 13px; line-height: 1.2; }
+.little-panel button:hover:not(:disabled) { background: var(--lift); }
+.grid-4 button { display: grid; justify-items: center; align-content: start; gap: 7px; padding: 10px 2px 8px; min-height: 72px; animation: rise 0.4s var(--ease) calc(sibling-index() * 25ms) backwards; }
+.grid-4 button span { font-size: 12px; text-align: center; color: var(--soft); }
+.grid-4 svg { color: var(--accent); }
+.little-menu { display: grid; }
+.little-menu button { display: flex; gap: 8px; align-items: center; text-align: left; padding: 9px 12px; }
+.little-text { display: grid; gap: 6px; padding: 6px 6px 4px; }
+.little-text small { font-size: 12px; color: var(--muted); }
+.little-text p { font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.little-text .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+.little-text .pair button { background: var(--raised); padding: 9px; }
+.little-hint { padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--soft); }
+.island .line .mini { flex: none; padding: 7px 14px; border-radius: 16px; font-size: 13px; background: #2c2c2e; }
+.island .line .mini.yes { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.island .ring { flex: none; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--accent) var(--k), #2c2c2e 0); mask: radial-gradient(circle 6px, transparent 98%, #000); }
+.island .panel { max-height: 600px; overflow-y: auto; scrollbar-width: none; }
+.island .panel > * { flex: none; }
+.glance { display: flex; align-items: end; gap: 14px; }
+.glance b { font: 700 40px/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.glance span { color: var(--soft); font-size: 13px; line-height: 1.4; min-width: 0; }
+.island .todo { display: grid; gap: 2px; }
+.island .todo button { display: flex; align-items: center; gap: 10px; background: none; text-align: left; padding: 6px 4px; font-size: 14px; border-radius: 10px; }
+.island .todo button:hover { background: #161618; }
+.island .todo i { flex: none; width: 18px; height: 18px; border-radius: 6px; border: 2px solid var(--muted); display: grid; place-items: center; }
+.island .todo .on i { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.island .todo .on span { color: var(--muted); }
+.island .todo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.island .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.island .chips button { background: #1c1c1e; font-size: 13px; padding: 7px 12px; border-radius: 16px; display: flex; gap: 6px; align-items: center; }
+.island .chips button:hover { background: #2c2c2e; }
+.island .reply { max-height: 260px; }
+.island .reply .cp { position: sticky; float: right; top: 0; background: #1c1c1e; padding: 6px; border-radius: 8px; display: grid; }
+.island.is-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }

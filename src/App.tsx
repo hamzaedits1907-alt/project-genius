@@ -1,7 +1,6 @@
-import { emit, listen } from '@tauri-apps/api/event'
-import { Activity, Brain, CalendarDays, Download, Hammer, ListChecks, Mail, Pencil, Pin, PinOff, Plus, Settings, Trash2 } from 'lucide-react'
+import { listen } from '@tauri-apps/api/event'
+import { Activity, CalendarDays, GraduationCap, Download, Hammer, ListChecks, Mail, Pencil, Pin, PinOff, Plus, Settings, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { send } from './agent'
 import { textOf } from './ai'
 import { learnSoon } from './memory'
 import { plain } from './visuals/markup'
@@ -18,6 +17,10 @@ import { tick } from './jobs'
 import { busy as working, resume } from './work'
 import { Shutter } from './Shutter'
 import { Floats } from './Floats'
+import { Film } from './Film'
+import { dueCards } from './life'
+import { SchoolPage } from './School'
+import { YouPage } from './You'
 import { tellPhone } from './phone'
 import { deleteChat, editChat, getState, init, isWork, MAIN, openChat, patch, saveSettings, saveTasks, useIris, type Chat, type View } from './store'
 import { Voice } from './Voice'
@@ -71,6 +74,7 @@ function Sidebar() {
   const view = useIris((s) => s.view)
   const due = useIris((s) => s.tasks.filter((t) => !t.done).length)
   const unread = useIris((s) => s.settings.unread)
+  const cards = useIris((s) => dueCards(s.life).length)
   const main = useIris((s) => s.current === MAIN && s.view === 'chat')
   const busy = useIris((s) => !!s.running[MAIN])
   const asks = useIris((s) => Object.keys(s.asks).length)
@@ -90,7 +94,8 @@ function Sidebar() {
         {nav('mail', 'Posta', <Mail size={18} strokeWidth={1.75} />)}
         {nav('calendar', 'Takvim', <CalendarDays size={18} strokeWidth={1.75} />)}
         {nav('plan', 'Plan', <ListChecks size={18} strokeWidth={1.75} />, due)}
-        {nav('memory', 'Hafıza', <Brain size={18} strokeWidth={1.75} />)}
+        {nav('school', 'Okul', <GraduationCap size={18} strokeWidth={1.75} />, cards)}
+        {nav('you', 'Sen', <UserRound size={18} strokeWidth={1.75} />)}
         {nav('settings', 'Ayarlar', <Settings size={18} strokeWidth={1.75} />)}
       </div>
     </nav>
@@ -125,16 +130,6 @@ async function remindEvents() {
   }
 }
 
-/** The quick bar asks; this window does the work and reports back. */
-async function answerQuick(text: string) {
-  if (getState().running[MAIN]) return void emit('quick-answer', { text: 'Bir saniye, hâlâ bir önceki işteyim.', done: true })
-  const tell = (text: string, done: boolean) => void emit('quick-answer', { text, done })
-  const id = await send(MAIN, text, [], { onText: (t) => tell(plain(t), false) })
-  const s = getState()
-  const said = s.messages[id]?.findLast((m) => m.role === 'assistant')
-  tell(s.errors[id] || (said ? plain(textOf(said)) : ''), true)
-}
-
 const WIDE = matchMedia('(min-width: 1100px)')
 
 /** The panel beside Iris, or the button that opens it. */
@@ -167,7 +162,6 @@ export function App() {
   useEffect(() => {
     void init().then(resume).then(() => learnSoon(MAIN)).catch((e) => setBroken(String(e)))
     const t = setInterval(() => { if (!getState().loaded) return; remind(); void remindEvents(); void tick() }, 15_000)
-    const off = inApp ? listen<string>('quick-ask', ({ payload }) => void answerQuick(payload)) : null
     const hid = inApp ? listen('hidden', () => {
       if (getState().settings.toldHidden) return
       saveSettings({ toldHidden: true })
@@ -175,12 +169,13 @@ export function App() {
     }) : null
     const focus = () => { const s = getState(); if (s.settings.unread && s.current === MAIN && s.view === 'chat') saveSettings({ unread: 0 }) }
     addEventListener('focus', focus)
-    return () => { clearInterval(t); void off?.then((f) => f()); void hid?.then((f) => f()); removeEventListener('focus', focus) }
+    return () => { clearInterval(t); void hid?.then((f) => f()); removeEventListener('focus', focus) }
   }, [])
   const background = useIris((s) => s.settings.background)
   const autostart = useIris((s) => s.settings.autostart && s.settings.ready)
   useEffect(() => { if (loaded) void host.stay(background, autostart).catch((e) => console.error('stay', e)) }, [loaded, background, autostart])
   const talking = useIris((s) => s.talking)
+  const film = useIris((s) => s.film)
   const name = useIris((s) => s.settings.name)
   const look = useIris((s) => s.settings.look)
   const side = useIris((s) => s.settings.met && s.view === 'chat' && (s.current === MAIN || isWork(s.current)))
@@ -190,10 +185,11 @@ export function App() {
   return (
     <div className={view === 'mail' || view === 'calendar' ? 'app compact' : 'app'} data-look={look}>
       <Sidebar />
-      <main>{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
+      <main>{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'school' ? <SchoolPage /> : view === 'you' ? <YouPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
       {workshop && view === 'chat' && <Workshop />}
       {side && <Side />}
       {talking && <Voice />}
+      {film && <Film kind={film} />}
       <Floats />
       <Shutter name={name} />
     </div>

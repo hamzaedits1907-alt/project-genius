@@ -1,3 +1,4 @@
+import { count, keep } from '../life'
 import { useState } from 'react'
 import { Markdown } from '../Markdown'
 
@@ -205,7 +206,7 @@ export function Info({ kind, title, items }: { kind: string; title?: string; ite
 }
 
 export type Question = { question: string; options: string[]; answer: number; why?: string }
-export function Quiz({ title, questions }: { title?: string; questions: Question[] }) {
+export function Quiz({ title, subject, questions }: { title?: string; subject?: string; questions: Question[] }) {
   const [list] = useState(() => questions.filter((q) => q?.question && Array.isArray(q.options) && q.options.length > 1 && q.options[q.answer] != null).slice(0, 20))
   const [at, setAt] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
@@ -219,14 +220,14 @@ export function Quiz({ title, questions }: { title?: string; questions: Question
       <figcaption><span>{title}</span><small>{at + 1} / {list.length}</small></figcaption>
       <div>
         <Markdown text={q.question} />
-        {q.options.map((o, i) => <button key={i} disabled={picked != null} className={picked == null ? '' : i === q.answer ? 'right' : i === picked ? 'wrong' : ''} onClick={() => { setPicked(i); if (i === q.answer) setRight(right + 1) }}><Markdown text={String(o)} /></button>)}
+        {q.options.map((o, i) => <button key={i} disabled={picked != null} className={picked == null ? '' : i === q.answer ? 'right' : i === picked ? 'wrong' : ''} onClick={() => { setPicked(i); if (i === q.answer) { setRight(right + 1); count({ right: 1 }) } else { count({ wrong: 1 }); keep(q.question, `${q.options[q.answer]}${q.why ? `\n\n${q.why}` : ''}`, subject || title) } }}><Markdown text={String(o)} /></button>)}
         {picked != null && <div className="why" role="status"><strong>{picked === q.answer ? 'Doğru' : 'Yanlış'}</strong>{q.why && <Markdown text={q.why} />}<button className="primary" autoFocus onClick={() => { setAt(at + 1); setPicked(null) }}>{at + 1 < list.length ? 'Sıradaki' : 'Bitir'}</button></div>}
       </div>
     </figure>
   )
 }
 
-export function Cards({ title, cards }: { title?: string; cards: { front: string; back: string }[] }) {
+export function Cards({ title, subject, cards }: { title?: string; subject?: string; cards: { front: string; back: string }[] }) {
   const [list] = useState(() => cards.filter((c) => c?.front && c.back))
   const [at, setAt] = useState(0)
   const [back, setBack] = useState(false)
@@ -237,7 +238,7 @@ export function Cards({ title, cards }: { title?: string; cards: { front: string
       <figcaption><span>{title}</span><small>{at + 1} / {list.length}</small></figcaption>
       <div>
         <button className={back ? 'flash back' : 'flash'} onClick={() => setBack(!back)} aria-label="Kartı çevir"><Markdown text={String(back ? list[at].back : list[at].front)} /></button>
-        <div className="row"><button onClick={() => go(-1)}>Önceki</button><button onClick={() => go(1)}>Sonraki</button></div>
+        <div className="row"><button onClick={() => go(-1)}>Önceki</button><button onClick={() => go(1)}>Sonraki</button>{back && <button onClick={() => { keep(list[at].front, list[at].back, subject || title); count({ wrong: 1 }); go(1) }}>Bilemedim, yine sor</button>}</div>
       </div>
     </figure>
   )

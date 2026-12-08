@@ -1,4 +1,4 @@
-import { ask, brain, textOf, ULTRA, type Call, type Msg, type Part } from './ai'
+import { ask, brain, imagesOf, PROVIDERS, textOf, ULTRA, type Call, type Msg, type Part } from './ai'
 import { host } from './host'
 import { comesToMind, learnSoon, notesFor } from './memory'
 import { systemPrompt } from './persona'
@@ -43,7 +43,19 @@ const READS = /^(web_search|read_page|weather|currency|calculate)$/
 /** These belong to the report, not to the finding out. */
 const REPORT = /^(save_document|show_info|plot|draw|make_image)$/
 
-type How = { onText?: (t: string) => void; /** Iris's own clock speaks, not the person. */ wake?: boolean; /** Without any tools. */ bare?: boolean; /** The answer is read out. */ spoken?: boolean }
+/** A question in a picture: it is read out first, because the model that sees is not the one that thinks best. */
+const PUZZLE = /çöz|soru|ipucu|kontrol|doğru mu|ödev|test|kart/i
+async function readOut(request: string, m: Msg): Promise<string> {
+  const { provider, model } = getState().settings
+  const a = await ask({
+    id: request, provider, model, quick: true, tools: [], onUpdate: () => {},
+    system: 'You read pictures out for someone who cannot see them. Copy every word and formula exactly (formulas as LaTeX in $), keep the numbering and the answer options, include what is written by hand and say that it is. Describe every figure, graph and table completely: each label, length, angle, axis and value. Solve nothing. If it is a picture of a screen, read out the task on it and leave out menus and windows around it.',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'Read this out.' }, ...imagesOf(m).map((url): Part => ({ type: 'image_url', image_url: { url } }))] }],
+  })
+  return textOf(a).trim()
+}
+
+type How = { files?: Msg['files'];  onText?: (t: string) => void; /** Iris's own clock speaks, not the person. */ wake?: boolean; /** Without any tools. */ bare?: boolean; /** The answer is read out. */ spoken?: boolean }
 
 /** Sends a message (or, without text, tries the last one again) and works until the answer is finished. */
 export async function send(chatId: string | null, text: string, images: string[] = [], how: How = {}): Promise<string> {
@@ -58,9 +70,9 @@ export async function send(chatId: string | null, text: string, images: string[]
 
   patch({ running: { ...getState().running, [id]: request }, errors: { ...getState().errors, [id]: '' } })
   if (!chatId) await openChat(id)
-  if (text || images.length) {
+  if (text || images.length || how.files?.length) {
     const parts: Part[] = images.map((url) => ({ type: 'image_url', image_url: { url } }))
-    keep({ role: 'user', ...(how.wake ? { wake: true } : { at: Date.now() }), content: images.length ? [...parts, { type: 'text', text: text || 'Buna bak.' }] : text })
+    keep({ role: 'user', ...(how.wake ? { wake: true } : { at: Date.now() }), ...(how.files?.length ? { files: how.files } : {}), content: images.length ? [...parts, { type: 'text', text: text || 'Buna bak.' }] : text })
   }
   if (id !== MAIN && !isWork(id)) editChat(id, { at: Date.now() })
 
@@ -73,6 +85,15 @@ export async function send(chatId: string | null, text: string, images: string[]
       if (step === (isWork(id) ? MAX_WORK : MAX_STEPS)) throw new Error('çok uzun sürdü, burada durdum. "Devam et" dersen sürdürürüm.')
       const s = getState()
       const place: Place = id === MAIN ? 'main' : isWork(id) ? 'work' : s.chats.find((c) => c.id === id)?.workshop ? 'workshop' : 'chat'
+      // Only where the model that answers well is blind.
+      if (s.settings.provider === 'nvidia' && s.settings.model === PROVIDERS[0].models[0] && PUZZLE.test(text)) {
+        const i = msgs.findLastIndex((m) => imagesOf(m).length)
+        if (i >= 0 && !msgs[i].seen && i > msgs.findLastIndex((m) => m.role === 'user' && !m.hidden) - 1) {
+          const seen = await readOut(request, msgs[i]).catch(() => '')
+          if (stopped()) break
+          if (seen) msgs = msgs.map((m, k) => (k === i ? { ...m, seen } : m))
+        }
+      }
       if (step >= 12) half = 'write'
       const model = brain(s.settings.provider, s.settings.model, msgs, how.spoken, isWork(id) && half)
       const looking = isWork(id) && model === ULTRA && half === 'look'

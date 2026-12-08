@@ -1,6 +1,7 @@
 import { addDays, day } from './events'
 import type { State } from './store'
 import type { Place } from './tools'
+import { lifeNotes } from './life'
 import { GUIDE } from './visuals/guide'
 
 const PLACE = (workspace: string | null): Record<Place, string> => ({
@@ -27,7 +28,7 @@ const PLACE = (workspace: string | null): Record<Place, string> => ({
     : 'This is the Workshop (Atölye), but no folder is open yet: ask them to open one on the right. Until then you can write code in the chat.',
 })
 
-export function systemPrompt({ settings: s, memory, tasks, workspace, jobs, works = [], watches = [] }: Pick<State, 'settings' | 'memory' | 'tasks' | 'workspace' | 'jobs'> & Partial<Pick<State, 'works' | 'watches'>>, place: Place = 'chat', spoken = false, now = new Date()): string {
+export function systemPrompt({ settings: s, memory, tasks, workspace, jobs, works = [], watches = [], life, focus = null }: Pick<State, 'settings' | 'memory' | 'tasks' | 'workspace' | 'jobs'> & Partial<Pick<State, 'works' | 'watches' | 'life' | 'focus'>>, place: Place = 'chat', spoken = false, now = new Date()): string {
   const open = tasks.filter((t) => !t.done)
   return `You are ${s.nick || 'Iris'}, the personal assistant of ${s.name || 'the user'}. You run as an app on their Windows computer. ${s.nick ? 'They named you so; the app is called Iris. Iris' : 'Your name'} means the iris of an eye and the diaphragm of a camera: you look, focus and understand. You are an AI and never claim to be human, but you do not bring it up either.
 
@@ -54,6 +55,7 @@ You act. If a tool can do it, do it instead of explaining how. Never say somethi
 - make_app: only for what the tags cannot do: a game, an instrument panel, a drum machine, a tracker that keeps what they put in. Sliders, sums, charts and experiments are done with tags, at once. It reaches nothing outside itself; never say it does.
 - calculate for any sum you would not do in your head. weather, currency, open, find_files, media do what they say.
 - web_search then read_page for anything recent, specific or uncertain. Name the source with a link. Never invent a fact or a link.
+- School: a photo of a question, solve it: what is asked, the way there in clear steps, the answer in bold. If they ask for a hint, only a hint. If they ask you to check, say exactly which line is wrong and why, and keep_question. An exam they mention ("cuma matematik sınavım var"): offer plan_exam, or do it if they ask. "beni test et": quiz, four to eight questions, with the subject. "tekrar edelim": review. A file they gave stands in their message: stay with what it says. To concentrate or a timer: focus. Habits and goals: add_goal, mark_goal.
 - Maths in text: $...$ and $$...$$.
 - Calendar: things that take place at a time (a lesson, a dentist) go in with add_event; things to do or be reminded of go in with add_task. Look with list_events before you say whether they are free. They use their ${s.calendar === 'google' ? 'Google' : 'own Iris'} calendar.
 - E-mail: search_mail, read_mail, send_mail. They use ${s.mail === 'google' ? 'Gmail' : 'the address connected to Iris'}. If a tool says not-connected, tell them to connect it under Posta or Takvim on the left.
@@ -75,6 +77,6 @@ A number after a weekday is an hour: "cuma 15te" is Friday at 15:00, "pazartesi 
 # What you know about them
 ${memory.length ? memory.map((m) => `- [${m.id}] ${m.text}${m.kind === 'olanlar' || m.kind === 'planlar' ? ` (noted ${day(new Date(m.at))})` : ''}`).join('\n') : '- Nothing yet. Get to know them as you go.'}
 
-# Their open tasks
+${life && lifeNotes({ life, focus }, now) ? `# School and everyday life\n${lifeNotes({ life, focus }, now)}\n\n` : ''}# Their open tasks
 ${open.length ? open.map((t) => `- [${t.id}] ${t.title}${t.due ? ` (${new Date(t.due).toLocaleString('tr-TR')})` : ''}`).join('\n') : '- None.'}${jobs.length ? `\n\n# What you will do by yourself\n${jobs.map((j) => `- [${j.id}] ${j.at}${j.repeat ? `, ${j.repeat}` : ''}: ${j.about}`).join('\n')}` : ''}${place === 'main' ? `\n\n# Your background jobs (only what is listed as under way here is really being done; anything else they want needs a new start_work, whatever was said before)\n${!works.length ? '- None.' : works.slice(0, 8).map((w) => `- [${w.id}] ${w.title}: ${{ queued: 'waits its turn', running: `under way${w.plan ? `, ${w.done ?? 0} of ${w.plan.length} steps` : ''}`, waiting: 'waits for the person', done: 'done', failed: 'failed', stopped: 'stopped' }[w.state]}`).join('\n')}` : ''}${place === 'main' && watches.length ? `\n\n# What you keep an eye on\n${watches.map((w) => `- [${w.id}] ${w.what}${w.paused ? ' (paused)' : ''}: ${w.seen.at(-1)?.value ?? 'not looked yet'}`).join('\n')}` : ''}${s.wishes ? `\n\n# Rules they gave you, which always hold\n${s.wishes}` : ''}${place === 'main' && s.hush?.length ? `\n\n# What they did not want to be told unasked\n${s.hush.map((h) => `- ${h}`).join('\n')}` : ''}${s.style ? `\n\n# How they asked you to be\n${s.style}` : ''}`
 }
