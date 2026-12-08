@@ -1,171 +1,192 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
-import { Menu, SquarePen, X } from 'lucide-react';
-import ChatHome from './views/chat/ChatHome';
-import ResearchView from './views/chat/ResearchView';
-import { subscribeChat } from './store/chat';
-import { useApp } from './store/app';
-import { subscribeAll } from './store/events';
-import { useSubscription } from './lib/effects';
-import { api } from './lib/api';
-import { firstComponent } from './lib/logic';
-import Home from './views/Home';
-import CreateProject from './views/CreateProject';
-import SettingsView from './views/Settings';
-import Workspace from './views/workspace/Workspace';
-import ApprovalDialog from './views/ApprovalDialog';
-import UpdateDialog from './views/UpdateDialog';
-import AgentsView from './views/agents/AgentsView';
-import ProjectsView from './views/ProjectsView';
-import { extraViews } from './lib/extraViews';
-import { ShortcutsDialog } from './components/ShortcutsDialog';
-import CommandPalette from './components/CommandPalette';
-import { Sidebar, startNewChat } from './components/Sidebar';
+import { emitTo, listen } from '@tauri-apps/api/event'
+import { Activity, Brain, CalendarDays, Download, Hammer, ListChecks, Mail, Pencil, Pin, PinOff, Plus, Settings, Trash2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { send } from './agent'
+import { textOf } from './ai'
+import { learnSoon } from './memory'
+import { plain } from './visuals/markup'
+import { Aperture } from './Aperture'
+import { eventsBetween, stamp } from './events'
+import { CalendarPage } from './Calendar'
+import { Rail } from './Dot'
+import { cut } from './cut'
+import { ChatView } from './Chat'
+import { host, inApp } from './host'
+import { MailPage } from './Mail'
+import { FirstRun, MemoryPage, PlanPage, SettingsPage } from './Pages'
+import { tick } from './jobs'
+import { busy as working, resume } from './work'
+import { Shutter } from './Shutter'
+import { deleteChat, editChat, getState, init, isWork, MAIN, openChat, patch, saveSettings, saveTasks, useIris, type Chat, type View } from './store'
+import { Voice } from './Voice'
+import { Workshop } from './Workshop'
 
-class ErrorBoundary extends Component<{ children: ReactNode; view: string }, { error: Error | null; componentStack: string; logPath: string | null }> {
-  state = { error: null as Error | null, componentStack: '', logPath: null as string | null };
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    const componentStack = info.componentStack ?? '';
-    console.error('UI error', error, componentStack);
-    this.setState({ componentStack });
-    // Persist (redacted) so the failing component can be identified without devtools.
-    api
-      .recordUiError({ view: this.props.view, message: String(error?.message ?? error), stack: String(error?.stack ?? ''), componentStack })
-      .then((logPath) => this.setState({ logPath }))
-      .catch((e) => console.error('could not record UI error', e));
-  }
-  details() {
-    const { error, componentStack } = this.state;
-    return `View: ${this.props.view}\nError: ${error?.message}\n\nStack:\n${error?.stack ?? ''}\n\nComponents:${componentStack}`;
-  }
-  render() {
-    const { error, componentStack, logPath } = this.state;
-    if (error) {
-      const failing = firstComponent(componentStack);
-      return (
-        <div className="empty" role="alert">
-          <h3>Something went wrong in this view</h3>
-          <p className="mono small">{error.message}</p>
-          {failing && <p className="small">Failing component: <span className="mono">{failing}</span></p>}
-          <p>Your projects and files are safe — this is a display error only.</p>
-          {logPath && <p className="small muted">Details were saved to <span className="mono">{logPath}</span></p>}
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="btn" onClick={() => this.setState({ error: null, componentStack: '', logPath: null })}>
-              Try again
-            </button>
-            <button className="btn ghost" onClick={() => void navigator.clipboard?.writeText(this.details())}>
-              Copy details
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
+async function exportChat(c: Chat) {
+  await openChat(c.id)
+  const me = getState().settings.name || 'Ben'
+  const said = getState().messages[c.id].filter((m) => m.role !== 'tool' && !m.hidden && textOf(m))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([`# ${c.title}\n\n`, said.map((m) => `**${m.role === 'user' ? me : 'Iris'}:** ${plain(textOf(m))}`).join('\n\n'), '\n'], { type: 'text/markdown' }))
+  a.download = `${c.title.replace(/[^\p{L}\p{N} ]/gu, '').trim() || 'konusma'}.md`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function Toasts() {
-  const toasts = useApp((s) => s.toasts);
-  const dismiss = useApp((s) => s.dismissToast);
+function ChatRow({ c }: { c: Chat }) {
+  const current = useIris((s) => s.current === c.id && s.view === 'chat')
+  const busy = useIris((s) => !!s.running[c.id])
+  const [edit, setEdit] = useState(false)
+  const [sure, setSure] = useState(false)
+  if (edit)
+    return (
+      <li>
+        <input className="rename" autoFocus defaultValue={c.title} aria-label="Yeni ad" onBlur={(e) => { editChat(c.id, { title: e.target.value.trim() || c.title }); setEdit(false) }}
+          onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.value = c.title; if (e.key === 'Escape' || e.key === 'Enter') e.currentTarget.blur() }} />
+      </li>
+    )
+  const tool = (label: string, icon: ReactNode, act: () => void) => <button aria-label={label} title={label} onClick={act}>{icon}</button>
   return (
-    <div className="toasts" aria-live="polite">
-      {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.tone}`}>
-          <div className="grow" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-            {t.text}
-          </div>
-          <button className="icon-btn" style={{ width: 20, height: 20 }} aria-label="Dismiss" onClick={() => dismiss(t.id)}>
-            <X size={13} />
-          </button>
-        </div>
-      ))}
-    </div>
-  );
+    <li className={current ? 'current' : ''} onMouseLeave={() => setSure(false)}>
+      <button className="title" aria-current={current} onClick={() => cut(() => openChat(c.id))}>{busy && <Aperture size={14} busy />}{c.pinned && <Pin size={12} />}{c.workshop && <Hammer size={13} aria-label="Atölye" />}<span>{c.title}</span></button>
+      <span className="tools">
+        {sure ? (
+          <button className="danger" autoFocus onBlur={() => setSure(false)} onClick={() => deleteChat(c.id)}>Sil?</button>
+        ) : (
+          <>
+            {tool(c.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle', c.pinned ? <PinOff size={14} /> : <Pin size={14} />, () => editChat(c.id, { pinned: !c.pinned }))}
+            {tool('Yeniden adlandır', <Pencil size={14} />, () => setEdit(true))}
+            {tool('Dışa aktar', <Download size={14} />, () => void exportChat(c))}
+            {tool('Sil', <Trash2 size={14} />, () => setSure(true))}
+          </>
+        )}
+      </span>
+    </li>
+  )
 }
 
-export default function App() {
-  const route = useApp((s) => s.route);
-  const navigate = useApp((s) => s.navigate);
-  const loadSettings = useApp((s) => s.loadSettings);
-  const refreshApprovals = useApp((s) => s.refreshApprovals);
-  const approvals = useApp((s) => s.approvals);
-  const collapsed = useApp((s) => s.sidebarCollapsed);
-  const setCollapsed = useApp((s) => s.setSidebarCollapsed);
-  const showUpdate = useApp((s) => s.showUpdate);
-  const setShowUpdate = useApp((s) => s.setShowUpdate);
-  const [shortcuts, setShortcuts] = useState(false);
-
-  // Backend events: released even if the app unmounts before `listen` resolves (StrictMode
-  // mounts twice in development; the old code leaked the first set and delivered every event twice).
-  useSubscription('backend events', subscribeAll, []);
-  useSubscription('chat events', subscribeChat, []);
-  useEffect(() => {
-    void loadSettings();
-    void refreshApprovals();
-  }, [loadSettings, refreshApprovals]);
-
-  // Long sessions: look for new releases every 6 hours as well.
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (useApp.getState().settings?.autoCheckUpdates) void useApp.getState().checkUpdate(false);
-    }, 6 * 60 * 60 * 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key === ',') {
-        e.preventDefault();
-        navigate({ name: 'settings' });
-      } else if (mod && e.shiftKey && (e.key === 'N' || e.key === 'n')) {
-        e.preventDefault();
-        navigate({ name: 'create' });
-      } else if (mod && e.shiftKey && (e.key === 'O' || e.key === 'o')) {
-        e.preventDefault();
-        startNewChat(useApp.getState().route.name === 'research' ? 'research' : 'chat');
-      } else if (mod && e.key === '/') {
-        e.preventDefault();
-        setShortcuts((v) => !v);
-      } else if (mod && !e.shiftKey && (e.key === 'b' || e.key === 'B')) {
-        e.preventDefault();
-        setCollapsed(!useApp.getState().sidebarCollapsed);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [navigate, setCollapsed]);
-
+function Sidebar() {
+  const chats = useIris((s) => s.chats)
+  const view = useIris((s) => s.view)
+  const due = useIris((s) => s.tasks.filter((t) => !t.done).length)
+  const unread = useIris((s) => s.settings.unread)
+  const main = useIris((s) => s.current === MAIN && s.view === 'chat')
+  const busy = useIris((s) => !!s.running[MAIN])
+  const asks = useIris((s) => Object.keys(s.asks).length)
+  const nick = useIris((s) => s.settings.nick) || 'Iris'
+  const [find, setFind] = useState('')
+  const q = find.toLocaleLowerCase('tr')
+  const shown = chats.filter((c) => c.title.toLocaleLowerCase('tr').includes(q)).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.at - a.at)
+  const nav = (v: View, label: string, icon: ReactNode, extra = 0) => <button aria-label={label} title={label} aria-current={view === v} onClick={() => cut(() => patch({ view: v }))}>{icon}<span>{label}</span>{extra > 0 && <b>{extra}</b>}</button>
   return (
-    <div className={`shell gx-shell ${collapsed ? 'collapsed' : ''}`}>
-      {/* phones: a top bar opens the sidebar as a drawer (hidden by CSS on larger screens) */}
-      <div className="gx-mobilebar">
-        <button aria-label="Open menu" onClick={() => setCollapsed(false)}><Menu size={20} /></button>
-        <span className="brand">Genius</span>
-        <button aria-label="New chat" onClick={() => startNewChat(useApp.getState().route.name === 'research' ? 'research' : 'chat')}><SquarePen size={19} /></button>
+    <nav className="sidebar" aria-label="Ana menü">
+      <button className="brand" aria-label={unread + asks ? `${nick}, ${unread + asks} yeni` : nick} aria-current={main} onClick={() => cut(() => openChat(MAIN))}><Aperture size={28} busy={busy} /><span>{nick}</span>{unread + asks > 0 && <b>{unread + asks}</b>}</button>
+      <button className="new" aria-label="Yeni konuşma" title="Yeni konuşma" onClick={() => cut(() => openChat(null))}><Plus size={18} /><span>Yeni konuşma</span></button>
+      <button aria-label="Atölye" title="Atölye: dosyalar ve kod" onClick={() => cut(() => openChat(null).then(() => patch({ workshopOpen: true })))}><Hammer size={18} strokeWidth={1.75} /><span>Atölye</span></button>
+      <input className="find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Ara" aria-label="Konuşmalarda ara" />
+      <ul className="chats">{shown.map((c) => <ChatRow key={c.id} c={c} />)}</ul>
+      <div className="nav">
+        {nav('mail', 'Posta', <Mail size={18} strokeWidth={1.75} />)}
+        {nav('calendar', 'Takvim', <CalendarDays size={18} strokeWidth={1.75} />)}
+        {nav('plan', 'Plan', <ListChecks size={18} strokeWidth={1.75} />, due)}
+        {nav('memory', 'Hafıza', <Brain size={18} strokeWidth={1.75} />)}
+        {nav('settings', 'Ayarlar', <Settings size={18} strokeWidth={1.75} />)}
       </div>
-      {!collapsed && <div className="gx-scrim" onClick={() => setCollapsed(true)} aria-hidden />}
+    </nav>
+  )
+}
+
+function remind() {
+  const { tasks } = getState()
+  const now = tasks.filter((t) => !t.done && !t.notified && t.due && new Date(t.due) <= new Date())
+  if (!now.length) return
+  saveTasks(tasks.map((t) => (now.includes(t) ? { ...t, notified: true } : t)))
+  for (const t of now) void host.notify('Iris', t.title).catch(() => {})
+}
+
+const AHEAD = 10 * 60_000
+const told = new Set<string>()
+/** Iris's own calendar; Google reminds people itself. */
+async function remindEvents() {
+  if (getState().settings.calendar !== 'iris') return
+  const now = new Date()
+  for (const e of await eventsBetween(stamp(now), stamp(new Date(+now + AHEAD)))) {
+    const key = `${e.id} ${e.start}`
+    if (e.task || e.allDay || told.has(key) || e.start < stamp(now)) continue
+    told.add(key)
+    void host.notify('Iris', `${e.start.slice(11)} ${e.title}`).catch(() => {})
+  }
+}
+
+/** The quick bar asks; this window does the work and reports back. */
+async function answerQuick(text: string) {
+  if (getState().running[MAIN]) return void emitTo('quick', 'quick-answer', { text: 'Bir saniye, hâlâ bir önceki işteyim.', done: true })
+  const tell = (text: string, done: boolean) => void emitTo('quick', 'quick-answer', { text, done })
+  const id = await send(MAIN, text, [], { onText: (t) => tell(plain(t), false) })
+  const s = getState()
+  const said = s.messages[id]?.findLast((m) => m.role === 'assistant')
+  tell(s.errors[id] || (said ? plain(textOf(said)) : ''), true)
+}
+
+const WIDE = matchMedia('(min-width: 1100px)')
+
+/** The panel beside Iris, or the button that opens it. */
+function Side() {
+  const shown = useIris((s) => s.settings.rail)
+  const asks = useIris((s) => Object.keys(s.asks).length)
+  const count = useIris((s) => Object.keys(s.asks).length + s.works.filter((w) => w.state !== 'waiting' && working(w)).length)
+  const [wide, setWide] = useState(WIDE.matches)
+  const [drawer, setDrawer] = useState(false)
+  useEffect(() => { const f = () => setWide(WIDE.matches); WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, [])
+  const set = (on: boolean) => (wide ? saveSettings({ rail: on }) : setDrawer(on))
+  // A question opens it, where it covers nothing.
+  useEffect(() => { if (asks && WIDE.matches) saveSettings({ rail: true }) }, [asks])
+  useEffect(() => {
+    if (wide || !drawer) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false) }
+    addEventListener('keydown', esc)
+    return () => removeEventListener('keydown', esc)
+  }, [wide, drawer])
+  if (wide ? shown : drawer) return <Rail close={() => set(false)} />
+  return <button className="rail-open" onClick={() => set(true)}><Activity size={16} /> Etkinlik{count > 0 && <b>{count}</b>}</button>
+}
+
+export function App() {
+  const loaded = useIris((s) => s.loaded)
+  const ready = useIris((s) => s.settings.ready)
+  const view = useIris((s) => s.view)
+  const workshop = useIris((s) => s.workshopOpen)
+  const [broken, setBroken] = useState('')
+  useEffect(() => {
+    void init().then(resume).then(() => learnSoon(MAIN)).catch((e) => setBroken(String(e)))
+    const t = setInterval(() => { if (!getState().loaded) return; remind(); void remindEvents(); void tick() }, 15_000)
+    const off = inApp ? listen<string>('quick-ask', ({ payload }) => void answerQuick(payload)) : null
+    const hid = inApp ? listen('hidden', () => {
+      if (getState().settings.toldHidden) return
+      saveSettings({ toldHidden: true })
+      void host.notify('Iris arkada çalışıyor', 'Saatin yanındaki turuncu simgeden açarsın. Sağ tıklayıp tamamen kapatabilirsin.').catch(() => {})
+    }) : null
+    const focus = () => { const s = getState(); if (s.settings.unread && s.current === MAIN && s.view === 'chat') saveSettings({ unread: 0 }) }
+    addEventListener('focus', focus)
+    return () => { clearInterval(t); void off?.then((f) => f()); void hid?.then((f) => f()); removeEventListener('focus', focus) }
+  }, [])
+  const background = useIris((s) => s.settings.background)
+  const autostart = useIris((s) => s.settings.autostart && s.settings.ready)
+  useEffect(() => { if (loaded) void host.stay(background, autostart).catch((e) => console.error('stay', e)) }, [loaded, background, autostart])
+  const talking = useIris((s) => s.talking)
+  const name = useIris((s) => s.settings.name)
+  const look = useIris((s) => s.settings.look)
+  const side = useIris((s) => s.settings.met && s.view === 'chat' && (s.current === MAIN || isWork(s.current)))
+  if (broken) return <div className="fatal"><p>Iris verilerini açamadı: {broken}</p><button onClick={() => location.reload()}>Tekrar dene</button></div>
+  if (!loaded) return null
+  if (!ready) return <FirstRun />
+  return (
+    <div className={view === 'mail' || view === 'calendar' ? 'app compact' : 'app'} data-look={look}>
       <Sidebar />
-      <main className="main">
-        <ErrorBoundary key={route.name} view={route.name}>
-          {route.name === 'home' && <Home />}
-          {route.name === 'create' && <CreateProject />}
-          {route.name === 'chat' && <ChatHome />}
-          {route.name === 'research' && <ResearchView />}
-          {route.name === 'settings' && <SettingsView initialTab={route.tab} />}
-          {route.name === 'project' && <Workspace projectId={route.id} />}
-          {route.name === 'agents' && <AgentsView initialTab={route.tab} />}
-          {route.name === 'projects' && <ProjectsView />}
-          {extraViews[route.name] && (() => { const V = extraViews[route.name]; return <V />; })()}
-        </ErrorBoundary>
-      </main>
-      {approvals.length > 0 && <ApprovalDialog request={approvals[0]} remaining={approvals.length - 1} />}
-      {showUpdate && <UpdateDialog onClose={() => setShowUpdate(false)} />}
-      <CommandPalette />
-      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
-      <Toasts />
+      <main>{view === 'chat' ? <ChatView /> : view === 'mail' ? <MailPage /> : view === 'calendar' ? <CalendarPage /> : view === 'memory' ? <MemoryPage /> : view === 'plan' ? <PlanPage /> : <SettingsPage />}</main>
+      {workshop && view === 'chat' && <Workshop />}
+      {side && <Side />}
+      {talking && <Voice />}
+      <Shutter name={name} />
     </div>
-  );
+  )
 }

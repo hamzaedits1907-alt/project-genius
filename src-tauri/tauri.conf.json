@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Genius",
-  "version": "0.7.2",
-  "identifier": "dev.genius.studio",
+  "productName": "Iris",
+  "version": "0.1.0",
+  "identifier": "app.iris.assistant",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -10,50 +10,15 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "withGlobalTauri": false,
-    "windows": [
-      {
-        "label": "main",
-        "title": "Genius",
-        "width": 1440,
-        "height": 900,
-        "minWidth": 1024,
-        "minHeight": 640,
-        "center": true
-      }
-    ],
+    "windows": [{ "label": "main", "title": "Iris", "width": 1240, "height": 820, "minWidth": 760, "minHeight": 560, "center": true, "visible": false, "theme": "Dark", "backgroundColor": "#0d0d0e" }],
     "security": {
-      "csp": {
-        "default-src": "'self'",
-        "script-src": "'self'",
-        "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob:",
-        "font-src": "'self' data:",
-        "connect-src": "ipc: http://ipc.localhost https://*.supabase.co",
-        "frame-src": "http://127.0.0.1:*",
-        "object-src": "'none'",
-        "base-uri": "'self'",
-        "form-action": "'none'"
-      },
-      "freezePrototype": false
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-src http://irisapp.localhost; object-src 'none'; base-uri 'self'; form-action 'none'"
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ],
-    "category": "DeveloperTool",
-    "shortDescription": "AI-powered software creation studio",
-    "windows": {
-      "webviewInstallMode": {
-        "type": "downloadBootstrapper"
-      }
-    }
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "shortDescription": "Kişisel asistanın"
   }
 }

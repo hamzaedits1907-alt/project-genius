@@ -1,25 +1,43 @@
 [package]
-name = "genius"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-description = "Project Genius — AI-powered software creation studio"
+name = "iris"
+version = "0.1.0"
+edition = "2021"
 
 [lib]
-name = "genius_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+name = "iris_lib"
+crate-type = ["rlib"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+
+[dependencies]
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+base64 = "0.23.1"
+futures-util = "0.3.34"
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+keyring = { version = "3", features = ["windows-native"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
+mail-parser = "1"
+regex = "1.13.2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+ring = "0.17"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Security_Cryptography", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+xcap = "0.9.11"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-
-[dependencies]
-genius-core = { path = "../crates/genius-core" }
-tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokio = { version = "1", features = ["full"] }
-tokio-util = "0.7"
-log = "0.4"
-base64 = "0.22"

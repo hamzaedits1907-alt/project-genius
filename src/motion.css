@@ -1,0 +1,134 @@
+/* How things move. Only transform, opacity, filter and clip-path, so nothing else on the page shifts. */
+@property --r { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+@property --turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+:root { --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1); }
+
+/* opening shot */
+.shutter { position: fixed; inset: 0; z-index: 50; pointer-events: none; display: grid; place-items: center; overflow: hidden; }
+.shutter > * { grid-area: 1 / 1; }
+.shutter i { position: absolute; inset: 0; background: radial-gradient(circle, #fff3e4 0, #ffb27a 5vmax, var(--accent) 11vmax, #5a1400 26vmax, var(--ground) 46vmax); opacity: calc(1 - var(--open, 0) * 2.2); }
+.shutter svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shutter polygon { stroke: rgb(255 91 46 / 0.4); stroke-width: 0.12; }
+.shutter p { font: 700 clamp(32px, 5vw, 64px)/1 var(--display); letter-spacing: -0.03em; translate: 0 calc(19vmin + var(--open, 0) * 30px); opacity: calc(1 - var(--open, 0) * 4); animation: sharpen 0.8s var(--ease) backwards; }
+@keyframes sharpen { from { opacity: 0; filter: blur(14px); letter-spacing: 0.06em; } }
+
+/* cuts between pages */
+main { view-transition-name: page; }
+.sidebar { view-transition-name: side; }
+.workshop { view-transition-name: workshop; }
+.composer { view-transition-name: composer; }
+.welcome-mark svg, .thinking svg { view-transition-name: mark; }
+.voice { view-transition-name: voice; }
+::view-transition-group(*) { animation-duration: 0.42s; animation-timing-function: var(--ease); }
+::view-transition-group(mark), ::view-transition-group(composer) { animation-duration: 0.6s; }
+::view-transition-old(page) { animation: leave 0.16s ease-in both; }
+::view-transition-new(page) { animation: arrive 0.46s var(--ease) both; }
+::view-transition-old(page), ::view-transition-new(page), ::view-transition-old(side), ::view-transition-new(side) { height: 100%; object-fit: none; object-position: 0 0; overflow: clip; }
+::view-transition-new(workshop):only-child { animation: from-right 0.42s var(--ease) both; }
+@keyframes leave { to { opacity: 0; scale: 0.985; } }
+@keyframes arrive { from { opacity: 0; translate: 0 18px; filter: blur(6px); } }
+@keyframes from-right { from { translate: 40px 0; opacity: 0; } }
+
+/* talking begins and ends like a lens */
+::view-transition-group(voice) { z-index: 10; animation: none; }
+::view-transition-old(voice):only-child, ::view-transition-new(voice):only-child, :root[data-cut='voice']::view-transition-image-pair(voice) {
+  --x: calc(var(--r) * cos(var(--turn))); --y: calc(var(--r) * sin(var(--turn)));
+  --x2: calc(var(--r) * cos(var(--turn) + 60deg)); --y2: calc(var(--r) * sin(var(--turn) + 60deg));
+  --x3: calc(var(--r) * cos(var(--turn) + 120deg)); --y3: calc(var(--r) * sin(var(--turn) + 120deg));
+  clip-path: polygon(calc(50% + var(--x)) calc(50% + var(--y)), calc(50% + var(--x2)) calc(50% + var(--y2)), calc(50% + var(--x3)) calc(50% + var(--y3)), calc(50% - var(--x)) calc(50% - var(--y)), calc(50% - var(--x2)) calc(50% - var(--y2)), calc(50% - var(--x3)) calc(50% - var(--y3)));
+}
+::view-transition-new(voice):only-child { animation: lens 0.75s cubic-bezier(0.65, 0, 0.2, 1) both; }
+::view-transition-old(voice):only-child { animation: lens 0.45s cubic-bezier(0.5, 0, 0.3, 1) reverse both; }
+/* a burning edge runs ahead of it */
+:root[data-cut='voice']::view-transition-image-pair(voice) { background: var(--accent); animation: lens 0.66s cubic-bezier(0.65, 0, 0.2, 1) both; }
+@keyframes lens { from { --r: 0vmax; --turn: -70deg; } to { --r: 85vmax; --turn: 30deg; } }
+:root[data-cut^='voice']::view-transition-old(page), :root[data-cut^='voice']::view-transition-new(page) { animation: none; }
+:root[data-cut^='voice']::view-transition-old(page) { display: none; }
+
+/* where you are, in the menu */
+.sidebar .brand, .nav button, .chats li { position: relative; isolation: isolate; }
+.sidebar .brand[aria-current='true'], .nav button[aria-current='true'], .chats li.current { background: none; }
+.sidebar .brand[aria-current='true']::before, .nav button[aria-current='true']::before, .chats li.current::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 10px; background: rgb(243 241 236 / 0.075); view-transition-name: here; }
+.sidebar svg { transition: scale 0.4s var(--spring), rotate 0.4s var(--spring); }
+.sidebar button:hover > svg:not(.aperture) { scale: 1.12; }
+.sidebar .new:hover > svg { rotate: 90deg; }
+.sidebar .brand:hover .aperture { rotate: 60deg; }
+.sidebar .brand b { animation: pop 0.5s var(--spring); }
+@keyframes pop { from { scale: 0; } }
+
+/* start screen */
+.focus span { display: inline-block; white-space: pre; animation: focus 0.9s var(--ease) backwards; }
+@keyframes focus { from { opacity: 0; filter: blur(18px); translate: 0 0.25em; scale: 1.06; } }
+.welcome-mark { animation: turn-in 1.4s var(--ease) backwards; }
+.welcome-mark svg { translate: calc(var(--x, 0) * 46px) calc(var(--y, 0) * 46px); rotate: calc(var(--x, 0) * 14deg); transition: translate 0.7s var(--ease), rotate 0.7s var(--ease); }
+@keyframes turn-in { from { opacity: 0; rotate: -50deg; scale: 0.8; } }
+.welcome .composer { animation: rise 0.8s var(--ease) 0.35s backwards; }
+.ideas button { animation: rise 0.7s var(--ease) calc(0.45s + sibling-index() * 70ms) backwards; transition: color 0.15s, translate 0.35s var(--ease); }
+.ideas button:hover { translate: 8px 0; }
+@keyframes rise { from { opacity: 0; translate: 0 18px; } }
+
+/* conversation */
+.thread.live > * { transition: opacity 0.5s var(--ease), translate 0.6s var(--ease), scale 0.6s var(--spring), filter 0.5s var(--ease); }
+.me { transform-origin: 100% 100%; }
+@starting-style {
+  .thread.live > * { opacity: 0; translate: 0 16px; }
+  .thread.live > .iris { filter: blur(6px); }
+  .thread.live > .me { translate: 0 70px; scale: 0.86; }
+  .thread.live > .approval { scale: 0.94; }
+}
+.thinking { display: flex; align-items: center; gap: 12px; }
+.thinking span { font-size: 15px; color: transparent; background: linear-gradient(100deg, var(--muted) 40%, var(--text) 50%, var(--muted) 60%) 100% 0 / 300% 100%; background-clip: text; animation: shine 1.8s linear infinite; }
+@keyframes shine { to { background-position: -50% 0; } }
+.writing > .prose > :last-child::after { content: ''; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); animation: breathe 0.9s ease-in-out infinite alternate; }
+@keyframes breathe { from { scale: 0.6; opacity: 0.6; } }
+/* While Iris works, warm light comes up from below and runs around the box. */
+.chat { position: relative; isolation: isolate; }
+.chat::before { content: ''; position: absolute; inset: auto 0 0; height: 46%; z-index: -1; pointer-events: none; background: radial-gradient(60% 100% at 50% 100%, rgb(255 91 46 / 0.2), rgb(255 91 46 / 0.05) 55%, transparent); transform-origin: 50% 100%; opacity: 0; scale: 1 0.5; transition: opacity 0.9s var(--ease), scale 1.4s var(--ease); }
+.chat.busy::before { opacity: 1; scale: 1; }
+.composer { position: relative; }
+.composer::after { content: ''; position: absolute; inset: -1px; padding: 1.5px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.5s; background: conic-gradient(from var(--turn), transparent 55%, var(--accent) 80%, #ffd2b0 88%, transparent 92%); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.composer.busy::after { opacity: 1; animation: run 2.4s linear infinite; }
+@keyframes run { to { --turn: 360deg; } }
+.go { transition: background-color 0.2s, color 0.2s, scale 0.4s var(--spring); }
+.go:not(:disabled):hover { scale: 1.08; }
+.go:not(:disabled):active { scale: 0.88; }
+.go:not(:disabled):hover svg { animation: launch 0.45s var(--ease); }
+@keyframes launch { 45% { translate: 0 -24px; opacity: 0; } 46% { translate: 0 24px; opacity: 0; } }
+.pics img { animation: pop 0.45s var(--spring); }
+details.did[open] > pre { animation: rise 0.35s var(--ease); }
+
+/* pictures come into focus, numbers grow */
+.visual { animation: develop 0.9s var(--ease) backwards; }
+@keyframes develop { from { opacity: 0; scale: 0.965; filter: blur(14px) brightness(1.7); } }
+.info-cards li, .info-compare li, .info-steps li, .info-flow li, .info-timeline li, .quiz > div > button, .info-pie li { animation: rise 0.65s var(--ease) calc(0.2s + sibling-index() * 80ms) backwards; }
+.info-bars i { transform-origin: 0 50%; animation: grow 1s var(--ease) 0.35s backwards; }
+.info-bars li:nth-child(n + 2) i { animation-delay: calc(0.35s + sibling-index() * 70ms); }
+@keyframes grow { from { scale: 0 1; } }
+.info-pie svg { animation: turn-in 1.1s var(--ease) 0.15s backwards; }
+.quiz .right { animation: yes 0.55s var(--spring); }
+.quiz .wrong { animation: no 0.4s; }
+@keyframes yes { from { scale: 0.95; } }
+@keyframes no { 20%, 60% { translate: -7px 0; } 40%, 80% { translate: 6px 0; } }
+.quiz .score { animation: focus 0.9s var(--ease); }
+.quiz .flash.back { animation: flip 0.5s var(--ease); }
+@keyframes flip { from { transform: perspective(900px) rotateX(80deg); } }
+
+/* lists and pages */
+.page > h1, .suite-top h1 { animation: focus 0.7s var(--ease) backwards; }
+.rows li { transition: opacity 0.4s var(--ease), translate 0.5s var(--ease); transition-delay: calc(min(sibling-index(), 10) * 35ms); }
+@starting-style { .rows li { opacity: 0; translate: 0 12px; } }
+.tick { transition: background-color 0.2s, border-color 0.2s, scale 0.4s var(--spring); }
+.tick:hover { border-color: var(--accent); scale: 1.1; }
+.tick svg { animation: pop 0.45s var(--spring); }
+.rows .done span { animation: rise 0.3s var(--ease); }
+
+/* talking */
+.voice .heard { animation: rise 0.45s var(--ease); }
+.voice > header, .voice .ask > * { animation: rise 0.7s var(--ease) calc(0.45s + sibling-index() * 60ms) backwards; }
+
+/* quick bar */
+.quick { animation: drop 0.35s var(--ease); }
+.quick-answer .prose { animation: rise 0.4s var(--ease); }
+@keyframes drop { from { opacity: 0; scale: 0.96; translate: 0 -10px; } }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }

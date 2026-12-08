@@ -1,0 +1,134 @@
+import { host } from './host'
+
+export type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+export type Call = { id: string; type: 'function'; function: { name: string; arguments: string }; extra_content?: unknown }
+export type Msg = {
+  role: 'user' | 'assistant' | 'tool'
+  content: string | Part[] | null
+  tool_calls?: Call[]
+  tool_call_id?: string
+  /** Sent to the model but not shown, e.g. a picture of the screen. */
+  hidden?: boolean
+  /** When the person said it. */
+  at?: number
+  /** Not the person but Iris's own clock: not shown. */
+  wake?: boolean
+  /** Said by Iris unasked: the id of the job it is about, or 'own'. */
+  from?: string
+}
+
+export const PROVIDERS = [
+  { id: 'nvidia', name: 'NVIDIA', note: 'ücretsiz anahtar', url: 'https://build.nvidia.com/settings/api-keys', models: ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'thinkingmachines/inkling-2-small'] },
+  { id: 'gemini', name: 'Google Gemini', note: 'ücretsiz kota, 18 yaş üstü', url: 'https://aistudio.google.com/apikey', models: ['gemini-flash-latest', 'gemini-flash-lite-latest'] },
+  { id: 'anthropic', name: 'Anthropic Claude', note: 'ücretli', url: 'https://console.anthropic.com/settings/keys', models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'] },
+  { id: 'openai', name: 'OpenAI', note: 'ücretli', url: 'https://platform.openai.com/api-keys', models: ['gpt-5'] },
+  { id: 'xai', name: 'xAI Grok', note: 'ücretli', url: 'https://console.x.ai', models: ['grok-4'] },
+] as const
+export type ProviderId = (typeof PROVIDERS)[number]['id']
+
+/** Quick and clever, also free: explains, does the jobs and builds the apps. Sees no pictures. */
+export const ULTRA = 'nvidia/nemotron-3-ultra-550b-a55b'
+const LESSON = /anlat|açıkla|nedir|ne demek|neden|niye|niçin|nasıl(?!s[ıi]n)(?!s\b)|ne olur|fark[ıi]|hangi|(^|\s)m[ıiuü] .+ m[ıiuü]\b|öner|tarif|yapaca|planla|ödev|özetle|karşılaştır|döngü|bölümler|(^|\s)çöz|test yap|soruluk|sınav[ıi]?ma çalış/i
+
+/** Which of NVIDIA's models answers: the big one explains and works alone, the small one, which also sees, does the rest. */
+export function brain(provider: ProviderId, model: string, msgs: Msg[], spoken = false, work: false | 'look' | 'write' = false): string {
+  if (provider !== 'nvidia' || model !== PROVIDERS[0].models[0] || spoken) return model
+  if (forModel(msgs, provider).some((m) => imagesOf(m as Msg).length)) return model
+  // The picture is there already; the sentence that goes with it must not take another half minute.
+  if (msgs.at(-1)?.role === 'tool' && textOf(msgs.at(-1)!).startsWith('Shown')) return model
+  const asked = msgs.findLast((m) => m.role === 'user' && !m.hidden)
+  return work || (asked && (asked.wake || (LESSON.test(textOf(asked)) && !/(^|\s)çiz|3d|araştır|kaydet|haber ver|takip/i.test(textOf(asked))))) ? ULTRA : model
+}
+
+export const textOf = (m: Msg): string =>
+  typeof m.content === 'string' ? m.content : (m.content ?? []).map((p) => (p.type === 'text' ? p.text : '')).join('')
+export const imagesOf = (m: Msg): string[] => (Array.isArray(m.content) ? m.content.flatMap((p) => (p.type === 'image_url' ? [p.image_url.url] : [])) : [])
+
+const size = (m: Msg) => textOf(m).length + imagesOf(m).length * 3000 + JSON.stringify(m.tool_calls ?? '').length
+
+/** The part of a conversation that is sent: recent turns, whole tool rounds, the last two pictures. With `whole` (a job) nothing is left out, or it would forget what it is for. */
+export function forModel(all: Msg[], provider: ProviderId, budget = 100_000, whole = false): unknown[] {
+  let from = all.length
+  let used = 0
+  while (from > 0 && (used += size(all[from - 1])) <= budget) from--
+  // Must start at something the user said: a tool result without its call is rejected.
+  const isStart = (m: Msg) => m.role === 'user' && !m.hidden
+  while (from < all.length && !isStart(all[from])) from++
+  if (from === all.length) from = all.findLastIndex(isStart)
+  if (whole) from = 0
+  let pictures = 0
+  let kept = all.slice(Math.max(from, 0))
+  // A long job is one single question: its oldest findings are cut short instead.
+  let over = kept.reduce((n, m) => n + size(m), 0) - budget
+  kept = kept.map((m, i) => {
+    const t = textOf(m)
+    if (over <= 0 || m.role !== 'tool' || t.length < 900 || i > kept.length - 6) return m
+    over -= t.length - 600
+    return { ...m, content: `${t.slice(0, 580)} [cut]` }
+  })
+  return kept
+    .reverse()
+    .map(({ hidden: _hidden, wake: _wake, from: _from, at: _at, ...m }) => {
+      if (imagesOf(m).length && ++pictures > 2) m = { ...m, content: textOf(m) + ' [older picture removed]' }
+      // Gemini signs its tool calls and wants the signature back; the others reject unknown fields.
+      if (m.tool_calls && provider !== 'gemini') m = { ...m, tool_calls: m.tool_calls.map(({ extra_content: _x, ...c }) => c) }
+      return m
+    })
+    .reverse()
+}
+
+type Delta = { index?: number; id?: string; function?: { name?: string; arguments?: string }; extra_content?: unknown }
+
+/** Adds one streamed chunk to the message being built. */
+export function applyChunk(msg: Msg, json: string): void {
+  const data = JSON.parse(json)
+  if (data.error) throw new Error(data.error.message ?? 'provider error')
+  const delta = data.choices?.[0]?.delta
+  if (!delta) return
+  if (delta.content) msg.content = ((msg.content as string) ?? '') + delta.content
+  for (const d of (delta.tool_calls ?? []) as Delta[]) {
+    msg.tool_calls ??= []
+    let call = d.index != null ? msg.tool_calls[d.index] : d.id ? undefined : msg.tool_calls.at(-1)
+    if (!call) msg.tool_calls.push((call = { id: d.id || crypto.randomUUID(), type: 'function', function: { name: '', arguments: '' } }))
+    if (d.function?.name) call.function.name = d.function.name
+    call.function.arguments += d.function?.arguments ?? ''
+    if (d.extra_content) call.extra_content = d.extra_content
+  }
+}
+
+type Request = { /** A job: all of it is sent. */ whole?: boolean; /** Answer at once, without long thinking. */ quick?: boolean; /** The answer may be very long. */ long?: boolean; id: string; provider: ProviderId; model: string; system: string; messages: Msg[]; tools: unknown[]; onUpdate: (m: Msg) => void }
+
+const busy = (e: string) => /HTTP (404|408|429|5\d\d)|timeout|timed out|error sending|high demand|overloaded/i.test(e)
+
+/** One model answer. A busy model is replaced by the provider's next one, if nothing has been said yet. */
+export async function ask(r: Request): Promise<Msg> {
+  const queue = [r.model, ...PROVIDERS.find((p) => p.id === r.provider)!.models.filter((m) => m !== r.model)]
+  for (let i = 0; ; i++) {
+    const msg: Msg = { role: 'assistant', content: null }
+    let failed: unknown
+    try {
+      const body: Record<string, unknown> = {
+        model: queue[i],
+        stream: true,
+        messages: [{ role: 'system', content: r.system }, ...forModel(r.messages, r.provider, undefined, r.whole)],
+        ...(r.tools.length ? { tools: r.tools } : {}),
+      }
+      if (r.provider === 'nvidia' || r.provider === 'anthropic') body.max_tokens = r.long ? 16384 : 8192
+      if (r.quick && r.provider === 'nvidia') body.chat_template_kwargs = { enable_thinking: false }
+      await host.aiStream(r.id, r.provider, body, (json) => {
+        try {
+          applyChunk(msg, json)
+          r.onUpdate(msg)
+        } catch (e) {
+          failed ??= e
+        }
+      })
+      if (failed) throw failed
+      if (!msg.content && !msg.tool_calls?.length) throw new Error('timeout: empty answer')
+      return msg
+    } catch (e) {
+      const text = e instanceof Error ? e.message : String(e)
+      if (msg.content || i + 1 >= queue.length || !busy(text)) throw Object.assign(new Error(text), { partial: msg.content })
+    }
+  }
+}

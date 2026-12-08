@@ -1,22 +1,16 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import App from './App';
-import './styles/global.css';
-import './styles/chat.css';
-import './styles/genius.css';
-import './styles/mobile.css';
-import { initDesktopAccount } from './web/desktopAccount';
+import '@fontsource-variable/bricolage-grotesque'
+import '@fontsource-variable/onest'
+import 'katex/dist/katex.min.css'
+import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import { Overlay } from './Overlay'
+import { Quick } from './Quick'
+import './style.css'
+import './suite.css'
+import './motion.css'
+import './dot.css'
+import './visuals/ui.css'
 
-initDesktopAccount();
-
-// Block the webview's default context menu outside text fields (desktop-app feel).
-document.addEventListener('contextmenu', (e) => {
-  const t = e.target as HTMLElement;
-  if (!t.closest('input, textarea, .cm-editor, pre, .term')) e.preventDefault();
-});
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const page = location.hash.slice(1)
+document.documentElement.dataset.page = page || 'app'
+createRoot(document.getElementById('root')!).render(page === 'overlay' ? <Overlay /> : page === 'quick' ? <Quick /> : <App />)

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Iris: kişisel asistanın</title>
+    <meta name="description" content="Iris ekranını görür, üstüne çizerek anlatır, seni hatırlar ve işini yapar. Windows için kişisel asistan." />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#"><img src="logo.svg" alt="" width="30" height="30" />Iris</a>
+      <nav aria-label="Menü"><a href="#gosterir">Gösterir</a><a href="#yapar">Yapar</a><a href="#sorular">Sorular</a></nav>
+    </header>
+    <main>
+      <section class="hero">
+        <svg class="lens" viewBox="0 0 100 100" aria-hidden="true">
+          <mask id="m"><circle cx="50" cy="50" r="49" fill="#fff" /><polygon id="hex" fill="#000" /><path id="seams" stroke="#000" stroke-width="1" /></mask>
+          <rect width="100" height="100" fill="#ff5b2e" mask="url(#m)" />
+        </svg>
+        <div class="hero-text">
+          <h1>Anlatmaz. Gösterir.</h1>
+          <p>Iris ekranına bakar, takıldığın yeri üstüne çizerek gösterir. Seni tanır, hatırlar ve gerektiğinde işi kendisi yapar.</p>
+          <p class="soon">Windows için hazırlanıyor</p>
+        </div>
+      </section>
+
+      <section class="show" id="gosterir">
+        <h2>Ekranın tahta olur</h2>
+        <p>“Bu nerede?” diye sor. Iris bakar ve tam yerini çizer.</p>
+        <figure class="demo" aria-label="Örnek: Iris bir fotoğraf programında kırpma aracını işaret ediyor">
+          <div class="window">
+            <div class="bar"><i></i><i></i><i></i><span>tatil-fotografi.jpg</span></div>
+            <div class="work">
+              <div class="toolbar"><b></b><b></b><b class="target"></b><b></b><b></b><b></b></div>
+              <div class="photo"><svg viewBox="0 0 600 340" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="600" height="340" fill="#f0a36b" /><circle cx="430" cy="150" r="62" fill="#ffe9c9" /><path d="M0 250 140 120 240 220 330 150 470 260 600 190V340H0Z" fill="#7a3b2e" /><path d="M0 290 180 220 340 290 480 240 600 280V340H0Z" fill="#3a1c1c" /></svg></div>
+            </div>
+          </div>
+          <svg class="ink" viewBox="0 0 1000 600" aria-hidden="true"><path pathLength="1" d="M28 236C20 196 50 174 84 178C122 184 128 232 104 258C76 282 34 268 30 226" /><path pathLength="1" d="M330 330C260 330 190 300 128 246" /><path pathLength="1" d="M150 248 128 246 136 268" /></svg>
+          <p class="label">Kırpma burada. Tıkla, sonra köşeden sürükle.</p>
+          <p class="ask">fotoğrafı nasıl kırpıyorum?</p>
+        </figure>
+      </section>
+
+      <section class="sim">
+        <div>
+          <h2>Okuma, oyna</h2>
+          <p>Sorunun cevabı bazen bir paragraf değil, çevirebildiğin bir model ya da oynayabildiğin bir deneydir. Bu sarkacı tut ve sürükle.</p>
+          <label>Uzunluk <input id="len" type="range" min="0.5" max="3" step="0.05" value="1.6" /></label>
+          <label>Yerçekimi <select id="grav"><option value="9.81">Dünya</option><option value="1.62">Ay</option><option value="24.8">Jüpiter</option></select></label>
+        </div>
+        <canvas id="pendulum" width="900" height="720" role="img" aria-label="Sürükleyebildiğin sarkaç"></canvas>
+      </section>
+
+      <section class="does" id="yapar">
+        <h2>Gerisini o halleder</h2>
+        <dl>
+          <div><dt>Hatırlar</dt><dd>Adını, sınavını, nasıl konuşulmasını sevdiğini. Her seferinde baştan anlatmazsın.</dd></div>
+          <div><dt>Planlar</dt><dd>“Yarın 6'da fizik” yazman yeter. Saati gelince haber verir.</dd></div>
+          <div><dt>Araştırır</dt><dd>İnternete bakar, okur, kaynağıyla söyler. Bilmiyorsa bilmiyorum der.</dd></div>
+          <div><dt>Üretir</dt><dd>Atölyede klasörünü açarsın; kod yazar, düzeltir, çalıştırır. Önce sana sorar.</dd></div>
+        </dl>
+      </section>
+
+      <section class="qa" id="sorular">
+        <h2>Sorular</h2>
+        <details><summary>Ekranımı sürekli izliyor mu?</summary><p>Hayır. Sen isteyince bakar ve başlangıçta her seferinde izin ister. Görüntü, cevabı üretmesi için seçtiğin yapay zekâ sağlayıcısına gider.</p></details>
+        <details><summary>Verilerim nerede?</summary><p>Konuşmaların, hafızan ve planın bilgisayarında durur. Cevap için gereken kısmı seçtiğin sağlayıcıya gönderilir.</p></details>
+        <details><summary>Ücretli mi?</summary><p>Iris'i kullanmak için bir yapay zekâ anahtarı gerekir. NVIDIA'nın ücretsiz anahtarıyla başlayabilirsin; sınırlarını NVIDIA belirler.</p></details>
+        <details><summary>Ne zaman çıkıyor?</summary><p>Şu an geliştiriliyor. Hazır olduğunda indirme düğmesi burada olacak.</p></details>
+      </section>
+    </main>
+    <footer><img src="logo.svg" alt="" width="56" height="56" /><p>Iris</p></footer>
+  </body>
+</html>

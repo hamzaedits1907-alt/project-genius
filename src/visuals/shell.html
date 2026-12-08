@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<style>
+:root { --bg: #121213; --card: #1c1c1f; --lift: #2a2a2e; --line: rgb(243 241 236 / .1); --text: #f3f1ec; --soft: #b3b0a9; --muted: #8b8881; --accent: #ff5b2e; --on-accent: #1c0700; --blue: #7db4ff; --green: #7fd6a0; --yellow: #f2c14e; --red: #ff8a80; --ease: cubic-bezier(.16, 1, .3, 1); color-scheme: dark; accent-color: var(--accent); }
+* { box-sizing: border-box; }
+html { background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--lift) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--lift) transparent; }
+body { margin: 0; padding: 20px; color: var(--text); font: 400 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', sans-serif; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-x: hidden; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 26px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
+h1, h2, h3 { font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+small, .muted { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border-radius: 14px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+.big { font: 600 34px/1.1 'Segoe UI Variable Display', 'Segoe UI', sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 99px; background: var(--lift); color: var(--soft); font-size: 13px; }
+.badge.ok { color: var(--green); } .badge.warn { color: var(--yellow); } .badge.bad { color: var(--red); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 0; border-radius: 10px; padding: 9px 16px; min-height: 38px; background: var(--lift); cursor: pointer; transition: background-color .15s, scale .15s var(--ease); touch-action: manipulation; }
+button:hover { background: #36363b; } button:active { scale: .96; } button:disabled { opacity: .4; cursor: default; scale: none; }
+button.primary, button[aria-pressed='true'], .seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:not([type]), input[type=text], input[type=number], input[type=date], input[type=time], input[type=search], select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+input[type=range] { width: 100%; height: 24px; } input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; }
+input.switch { appearance: none; width: 42px; height: 24px; border-radius: 12px; background: var(--lift); position: relative; cursor: pointer; transition: background-color .2s; flex: none; }
+input.switch::after { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: var(--text); transition: translate .25s var(--ease); }
+input.switch:checked { background: var(--accent); } input.switch:checked::after { translate: 18px 0; }
+label { display: grid; gap: 4px; color: var(--soft); font-size: 14px; } label.row { display: flex; }
+label b, output { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--bg); width: fit-content; max-width: 100%; flex-wrap: wrap; } .seg button { background: none; padding: 5px 14px; min-height: 32px; }
+progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--lift); } progress::-webkit-progress-bar { background: var(--lift); } progress::-webkit-progress-value { background: var(--accent); transition: width .4s var(--ease); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); } th { color: var(--muted); font-weight: 500; font-size: 13px; }
+ul, ol { margin: 0; padding-left: 20px; } canvas, svg { max-width: 100%; display: block; } canvas { border-radius: 14px; touch-action: none; width: 100%; height: clamp(300px, 60vw, 440px); background: var(--card); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
+.chart text { fill: var(--muted); font-size: 12px; font-family: inherit; }
+#iris-toast { position: fixed; left: 50%; bottom: 16px; translate: -50% 0; background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 10px; font-weight: 500; animation: iris-in .3s var(--ease); z-index: 99; }
+@keyframes iris-in { from { opacity: 0; translate: -50% 12px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<script>
+(() => {
+  const post = (m) => parent.postMessage({ iris: m }, '*')
+  addEventListener('error', (e) => post({ error: `${e.message}${e.lineno ? ` (line ${e.lineno})` : ''}` }))
+  addEventListener('unhandledrejection', (e) => post({ error: String(e.reason?.message ?? e.reason) }))
+  let give
+  const saved = new Promise((r) => { give = r; setTimeout(() => r(null), 900) })
+  addEventListener('message', (e) => { if (e.source === parent && e.data && 'irisState' in e.data) give(e.data.irisState) })
+  // Whether it works: every control is used once.
+  addEventListener('message', async (e) => {
+    if (e.source !== parent || !e.data?.irisTry) return
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+    if (!document.body.innerText.trim() && !document.querySelector('canvas,svg,button')) return post({ tried: 'nothing is to be seen' })
+    const blank = () => [...document.querySelectorAll('canvas')].some((c) => { try { if (!c.width || !c.height) return true; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let k = 4; k < d.length; k += 4) if (d[k] !== d[0] || d[k + 1] !== d[1] || d[k + 3] !== d[3]) return false; return true } catch { return false } })
+    if (blank()) return post({ tried: 'a canvas is empty before anything is pressed; draw the scene and how to start at once' })
+    if (document.body.scrollHeight > 1500) return post({ tried: 'it is far too tall: a canvas probably grows by itself, or there is too much; use iris.stage and set no canvas height' })
+    for (const i of [...document.querySelectorAll('input[type=range]')].slice(0, 10)) { i.value = (Number(i.min || 0) + Number(i.max || 100)) / 2; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })) }
+    for (const b of [...document.querySelectorAll('button')].slice(0, 8)) { if (b.isConnected && !b.disabled) { b.click(); await wait(120) } }
+    await wait(500)
+    post({ tried: blank() ? 'a canvas stays empty, even after pressing every button; draw something at once, also before the start' : 'ok' })
+  })
+  const toast = (t) => { document.getElementById('iris-toast')?.remove(); const d = document.createElement('div'); d.id = 'iris-toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600) }
+  const COLORS = ['#ff5b2e', '#7db4ff', '#7fd6a0', '#f2c14e', '#d59cff', '#ff8a80']
+  const fmt = (n, digits = 2) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: digits })
+  function chart(el, { type = 'line', labels = [], series = [], unit = '', height = 220 } = {}) {
+    if (typeof el === 'string') el = document.querySelector(el)
+    const list = (Array.isArray(series[0]?.data) ? series : [{ name: '', data: series }]).map((s) => ({ name: s.name ?? '', data: s.data.map(Number) }))
+    const W = 680, H = height, L = 56, B = 28, T = 10, n = Math.max(1, ...list.map((s) => s.data.length))
+    const all = list.flatMap((s) => s.data).filter(Number.isFinite)
+    let hi = Math.max(0, ...all), lo = Math.min(0, ...all)
+    if (type === 'line' && all.length) { lo = Math.min(...all); hi = Math.max(...all); const pad = (hi - lo) * 0.1 || 1; if (lo < 0 || lo > hi * 0.4) lo -= pad; else lo = 0; hi += pad }
+    if (hi === lo) hi = lo + 1
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B), x = (i) => (type === 'bar' ? L + ((i + 0.5) / n) * (W - L) : L + (n < 2 ? 0.5 : i / (n - 1)) * (W - L - 12))
+    const esc = (s) => String(s).replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`)
+    let o = ''
+    for (let k = 0; k <= 4; k++) { const v = lo + ((hi - lo) * k) / 4; o += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="rgb(243 241 236 / .08)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(v, hi - lo < 10 ? 1 : 0)}</text>` }
+    const every = Math.ceil(n / 9)
+    for (let i = 0; i < n; i += every) if (labels[i] != null) o += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(labels[i])}</text>`
+    list.forEach((s, k) => {
+      const c = COLORS[k % 6]
+      if (type === 'bar') { const w = Math.min(((W - L) / n) * 0.7 / list.length, 48); s.data.forEach((v, i) => { o += `<rect x="${x(i) - (w * list.length) / 2 + k * w}" y="${Math.min(y(v), y(0))}" width="${Math.max(w - 2, 1)}" height="${Math.max(Math.abs(y(v) - y(0)), 1)}" rx="4" fill="${c}"><title>${esc(labels[i] ?? '')} ${esc(s.name)} ${fmt(v)} ${esc(unit)}</title></rect>` }) }
+      else { o += `<polyline points="${s.data.map((v, i) => `${x(i)},${y(v)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`; if (n <= 40) s.data.forEach((v, i) => { o += `<circle cx="${x(i)}" cy="${y(v)}" r="${n > 20 ? 2 : 3.5}" fill="${c}"><title>${esc(labels[i] ?? '')} ${esc(s.name)} ${fmt(v)} ${esc(unit)}</title></circle>` }) }
+    })
+    const legend = list.length > 1 ? `<div class="row muted">${list.map((s, k) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:${COLORS[k % 6]}"></i>${esc(s.name)}</span>`).join('')}</div>` : ''
+    el.innerHTML = `${legend}<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img">${o}</svg>`
+  }
+  function gauge(el, { value = 0, min = 0, max = 100, label = '', unit = '', zones = [], compass = false } = {}) {
+    if (typeof el === 'string') el = document.querySelector(el)
+    const P = (a, r) => { const t = ((a - 90) * Math.PI) / 180; return [100 + r * Math.cos(t), 100 + r * Math.sin(t)] }
+    const A = (v) => -130 + (Math.min(Math.max((v - min) / (max - min || 1), 0), 1)) * 260
+    const key = JSON.stringify([min, max, label, unit, zones, compass])
+    if (el.dataset.key !== key) {
+      el.dataset.key = key
+      let o = '<circle cx="100" cy="100" r="97" fill="#0c0c0d" stroke="rgb(243 241 236 / .14)" stroke-width="2"/>'
+      if (compass) {
+        o += '<g class="turn">'
+        for (let a = 0; a < 360; a += 10) { const [x, y] = P(a, 90), [u, v] = P(a, a % 30 ? 83 : 77); o += `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="var(--soft)" stroke-width="${a % 30 ? 1 : 2}"/>`; if (a % 30 === 0) { const [p, q] = P(a, 64); o += `<text x="${p}" y="${q}" transform="rotate(${a} ${p} ${q})" text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="600" fill="${a % 90 ? 'var(--soft)' : 'var(--text)'}">${{ 0: 'K', 90: 'D', 180: 'G', 270: 'B' }[a] ?? a / 10}</text>` } }
+        o += '</g><path d="M100 4 l8 -2 -8 18 -8 -18z" fill="var(--accent)"/>'
+      } else {
+        for (const z of zones) { const [x, y] = P(A(z.from), 90), [u, v] = P(A(z.to), 90); o += `<path d="M${x} ${y} A90 90 0 ${A(z.to) - A(z.from) > 180 ? 1 : 0} 1 ${u} ${v}" fill="none" stroke="${z.color}" stroke-width="5"/>` }
+        for (let k = 0; k <= 40; k++) { const a = -130 + k * 6.5, big = k % 8 === 0, [x, y] = P(a, 90), [u, v] = P(a, big ? 78 : 85); o += `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${big ? 'var(--text)' : 'var(--muted)'}" stroke-width="${big ? 2 : 1}"/>`; if (big) { const [p, q] = P(a, 65), n = min + ((max - min) * k) / 40; o += `<text x="${p}" y="${q}" text-anchor="middle" dominant-baseline="central" font-size="12" fill="var(--soft)">${Math.abs(n) >= 10000 ? fmt(n / 1000, 0) + 'b' : fmt(n, max - min < 10 ? 1 : 0)}</text>` } }
+        o += '<g class="turn"><path d="M97 100 L99 24 L101 24 L103 100 Z" fill="var(--accent)"/></g><circle cx="100" cy="100" r="7" fill="#2a2a2e" stroke="var(--accent)" stroke-width="2"/>'
+      }
+      el.innerHTML = `<svg viewBox="0 0 200 200" width="100%" style="max-width:240px;margin:auto" role="img" aria-label="${String(label).replace(/[<>&"]/g, '')}">${o}<text class="num" x="100" y="${compass ? 102 : 142}" text-anchor="middle" font-size="24" font-weight="600" fill="var(--text)"></text><text x="100" y="${compass ? 120 : 159}" text-anchor="middle" font-size="12" fill="var(--muted)"></text></svg>`
+      el.querySelector('svg').lastChild.textContent = [label, unit].filter(Boolean).join(', ')
+      const t = el.querySelector('.turn'); t.style.cssText = 'transform-origin:100px 100px;transition:transform .5s cubic-bezier(.16,1,.3,1)'
+    }
+    const t = el.querySelector('.turn')
+    let a = compass ? -value : A(value)
+    if (compass) { const last = Number(el.dataset.a ?? a); a = last + ((((a - last) % 360) + 540) % 360) - 180; el.dataset.a = a }
+    t.style.transform = `rotate(${a}deg)`
+    el.querySelector('.num').textContent = compass ? `${String(Math.round(((value % 360) + 360) % 360)).padStart(3, '0')}°` : fmt(value, max - min < 10 ? 1 : 0)
+  }
+  function stage(c, draw) {
+    if (typeof c === 'string') c = document.querySelector(c)
+    const g = c.getContext('2d')
+    let last = 0, bad = false
+    const frame = (now) => {
+      if (!c.isConnected || bad) return
+      const w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio || 1
+      if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d) }
+      g.setTransform(d, 0, 0, d, 0, 0)
+      g.clearRect(0, 0, w, h)
+      try { draw(g, w, h, Math.min((now - (last || now)) / 1000, 0.05)) } catch (e) { bad = true; post({ error: String(e.message ?? e) }) }
+      last = now
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }
+  window.iris = { stage, load: async (start = {}) => ({ ...start, ...((await saved) ?? {}) }), save: (s) => post({ save: JSON.parse(JSON.stringify(s)) }), say: (t) => post({ say: String(t) }), toast, fmt, chart, gauge }
+  // What a sandbox forbids must not break an app that tries it.
+  const mem = new Map()
+  const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, String(v)), removeItem: (k) => void mem.delete(k), clear: () => mem.clear() }
+  for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { value: store })
+  window.alert = toast
+  window.confirm = () => true
+  addEventListener('submit', (e) => e.preventDefault(), true)
+  addEventListener('click', (e) => { if (e.target.closest?.('a[href]')) e.preventDefault() }, true)
+  addEventListener('DOMContentLoaded', () => { new ResizeObserver(() => post({ height: Math.ceil(Math.max(document.body.getBoundingClientRect().height, document.body.scrollHeight)) + 1 })).observe(document.body) })
+  addEventListener('load', () => post({ ready: true, empty: !document.body.innerText.trim() && !document.querySelector('canvas,svg,button') }))
+})()
+</script>
+<body><!--APP--></body>
+</html>
